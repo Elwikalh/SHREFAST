@@ -16,7 +16,7 @@ test("reduced motion keeps every section visible and disables hero animation", a
  expect(await page.locator("h1").evaluate(el => getComputedStyle(el.parentElement!).animationName)).toBe("none");
  await page.locator("footer").getByRole("link",{name:"تثبيت التطبيق",exact:true}).click();
  await expect(page).toHaveURL(/\/app$/);
- await expect(page.getByRole("button",{name:"تثبيت التطبيق",exact:true})).toBeVisible();
+ await expect(page.getByRole("link",{name:"تحميل تطبيق المندوب لأندرويد",exact:true})).toBeVisible();
 });
 test("scroll reveals content without hiding keyboard focused links", async ({ page }) => {
  await page.emulateMedia({ reducedMotion: "no-preference" });
