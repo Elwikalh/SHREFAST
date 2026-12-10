@@ -9,6 +9,7 @@ import com.google.firebase.messaging.FirebaseMessagingService;
 import com.google.firebase.messaging.RemoteMessage;
 
 public class CourierMessagingService extends FirebaseMessagingService {
+ @Override public void onNewToken(String token) { DeviceRegistration.register(token); }
  @Override public void onMessageReceived(RemoteMessage message) {
   NotificationManager manager=(NotificationManager)getSystemService(NOTIFICATION_SERVICE);
   String channel="courier_offers";

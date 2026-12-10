@@ -25,6 +25,10 @@ public class MainActivity extends Activity {
   web.getSettings().setAllowContentAccess(false);
   CookieManager.getInstance().setAcceptCookie(true);
   web.setWebViewClient(new WebViewClient() {
+   @Override public void onPageFinished(WebView view, String url) {
+    Uri uri=Uri.parse(url);
+    if ("https".equals(uri.getScheme()) && HOST.equals(uri.getHost())) DeviceRegistration.refresh();
+   }
    @Override public boolean shouldOverrideUrlLoading(WebView view, WebResourceRequest request) {
     Uri uri=request.getUrl();
     if ("https".equals(uri.getScheme()) && HOST.equals(uri.getHost())) return false;
