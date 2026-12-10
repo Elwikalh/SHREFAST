@@ -6,6 +6,14 @@ import { ensureFreelanceDispatch, freelanceOffers } from "./freelance-dispatch";
 import { FcmError, createFcmSender, parseFcmConfig } from "./fcm-sender";
 import type { Principal } from "./wasl-auth";
 const rows=<T>(result:unknown):T[]=>Array.isArray(result)?result as T[]:(result as {rows:T[]}).rows;
+// Only fixed labels are logged: never include exceptions, FCM responses, tokens or account data.
+const lastWarning=new Map<string,number>();
+function warn(code:"configuration"|"eligibility"|"claim"|"send"|"worker"){
+ const now=Date.now(),last=lastWarning.get(code)??0;
+ if(now-last<60000)return;
+ lastWarning.set(code,now);
+ console.warn(`[courier-push] ${code}; will retry when possible`);
+}
 type Candidate={token:string;user:Principal};
 type Operations={
  list:()=>Promise<Candidate[]>;
@@ -21,15 +29,15 @@ export async function runPushCycle(ops:Operations){
  const candidates=await ops.list();
  for(const candidate of candidates){
   let offers:{ref:string}[];
-  try{offers=(await ops.offers(candidate.user)).offers}catch{continue}
+  try{offers=(await ops.offers(candidate.user)).offers}catch{warn("eligibility");continue}
   for(const offer of offers){
    const lease=randomUUID();let claimed=false;
-   try{claimed=await ops.claim(candidate.token,offer.ref,lease,candidate.user.id)}catch{break}
+   try{claimed=await ops.claim(candidate.token,offer.ref,lease,candidate.user.id)}catch{warn("claim");break}
    if(!claimed)continue;
    try{await ops.send(candidate.token);await ops.sent(candidate.token,offer.ref,lease)}
    catch(error){
     if(error instanceof FcmError && error.code==="fcm_unregistered")await ops.unregister(candidate.token).catch(()=>{});
-    else await ops.retry(candidate.token,offer.ref,lease).catch(()=>{});
+    else {warn("send");await ops.retry(candidate.token,offer.ref,lease).catch(()=>{});}
    }
    // At most one attempted notification per device per poll.
    break;
@@ -95,8 +103,8 @@ let running=false;
 export function startCourierPushWorker(){
  if(process.env.SHAREFAST_PUSH_ENABLED!=="true")return;
  let config;
- try{config=parseFcmConfig(process.env.FIREBASE_SERVICE_ACCOUNT_JSON)}catch{return}
+ try{config=parseFcmConfig(process.env.FIREBASE_SERVICE_ACCOUNT_JSON)}catch{warn("configuration");return}
  const sender=createFcmSender(config);
- const tick=async()=>{if(running)return;running=true;try{await runDatabasePushCycle(sender)}catch{/* retry next poll; do not log private values */}finally{running=false}};
+ const tick=async()=>{if(running)return;running=true;try{await runDatabasePushCycle(sender)}catch{warn("worker")}finally{running=false}};
  void tick();const timer=setInterval(()=>void tick(),15000);timer.unref();
 }
