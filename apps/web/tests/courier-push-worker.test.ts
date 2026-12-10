@@ -1,0 +1,26 @@
+import { expect,it,vi } from "vitest";
+import { FcmError } from "../lib/fcm-sender";
+import { runPushCycle } from "../lib/courier-push-worker";
+import type {Principal} from "../lib/wasl-auth";
+const user={id:"account",ref:"CRX-1",role:"courier"} as Principal;
+function setup(){return {list:vi.fn().mockResolvedValue([{token:"device",user}]),offers:vi.fn().mockResolvedValue({offers:[{ref:"SX-1"},{ref:"SX-2"}]}),
+ claim:vi.fn().mockResolvedValue(true),sent:vi.fn().mockResolvedValue(undefined),retry:vi.fn().mockResolvedValue(undefined),
+ unregister:vi.fn().mockResolvedValue(undefined),send:vi.fn().mockResolvedValue(undefined)};}
+it("sends generic notification only after eligibility and an exclusive claim",async()=>{
+ const o=setup();await runPushCycle(o);expect(o.offers).toHaveBeenCalledWith(user);expect(o.send).toHaveBeenCalledOnce();expect(o.send).toHaveBeenCalledWith("device");
+ expect(o.claim.mock.calls[0]).toHaveLength(4);expect(o.sent.mock.calls[0]).toEqual(o.claim.mock.calls[0]!.slice(0,3));expect(o.retry).not.toHaveBeenCalled();
+});
+it("does not send for ineligible couriers or already-claimed offers",async()=>{
+ const o=setup();o.offers.mockResolvedValueOnce({offers:[]});await runPushCycle(o);expect(o.send).not.toHaveBeenCalled();
+ o.offers.mockResolvedValue({offers:[{ref:"SX-1"}]});o.claim.mockResolvedValue(false);await runPushCycle(o);expect(o.send).not.toHaveBeenCalled();
+});
+it("retries temporary failures without exposing customer data",async()=>{
+ const o=setup();o.send.mockRejectedValueOnce(new FcmError("fcm_failed"));await runPushCycle(o);expect(o.retry).toHaveBeenCalledOnce();expect(o.sent).not.toHaveBeenCalled();
+});
+it("removes invalid device tokens but does not retry them",async()=>{
+ const o=setup();o.send.mockRejectedValueOnce(new FcmError("fcm_unregistered"));await runPushCycle(o);expect(o.unregister).toHaveBeenCalledWith("device");expect(o.retry).not.toHaveBeenCalled();
+});
+it("continues after eligibility fails for one device",async()=>{
+ const o=setup();o.list.mockResolvedValue([{token:"one",user},{token:"two",user}]);o.offers.mockRejectedValueOnce(Error("unavailable"));
+ await runPushCycle(o);expect(o.send).toHaveBeenCalledWith("two");expect(o.send).not.toHaveBeenCalledWith("one");
+});

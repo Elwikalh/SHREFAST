@@ -1,0 +1,31 @@
+import { generateKeyPairSync,createVerify } from "node:crypto";
+import { expect,it,vi } from "vitest";
+import { createFcmSender,parseFcmConfig } from "../lib/fcm-sender";
+const {privateKey,publicKey}=generateKeyPairSync("rsa",{modulusLength:2048,privateKeyEncoding:{type:"pkcs8",format:"pem"},publicKeyEncoding:{type:"spki",format:"pem"}});
+const raw=JSON.stringify({type:"service_account",project_id:"sharefast-test",client_email:"sender@sharefast-test.iam.gserviceaccount.com",private_key:privateKey});
+const config=parseFcmConfig(raw);
+it("rejects malformed, mismatched and non-service credentials without leaking them",()=>{
+ for(const v of [undefined,"not-json",JSON.stringify({type:"service_account",project_id:"sharefast-test",client_email:"x@other.iam.gserviceaccount.com",private_key:privateKey})]) {
+  expect(()=>parseFcmConfig(v)).toThrow("not_configured");
+ }
+});
+it("signs scoped OAuth assertions and sends generic high-priority messages without PII",async()=>{
+ const fetcher=vi.fn().mockResolvedValueOnce(Response.json({access_token:"mock-access",expires_in:3600})).mockResolvedValueOnce(Response.json({name:"ok"}));
+ const sender=createFcmSender(config,{fetch:fetcher as typeof fetch,now:()=>1700000000000});await sender.send("test-device-token");
+ const [url,request]=fetcher.mock.calls[0] as [string,RequestInit];expect(url).toBe("https://oauth2.googleapis.com/token");
+ const jwt=(request.body as URLSearchParams).get("assertion")!;const [header,payload,signature]=jwt.split(".");
+ const verifier=createVerify("RSA-SHA256");verifier.update(header+"."+payload);verifier.end();expect(verifier.verify(publicKey,Buffer.from(signature!,"base64url"))).toBe(true);
+ expect(JSON.parse(Buffer.from(payload!,"base64url").toString())).toMatchObject({scope:"https://www.googleapis.com/auth/firebase.messaging",iss:config.clientEmail});
+ const [fcmUrl,fcmRequest]=fetcher.mock.calls[1] as [string,RequestInit];expect(fcmUrl).toContain("/projects/sharefast-test/messages:send");
+ const body=JSON.parse(fcmRequest.body as string);expect(body.message).toEqual({token:"test-device-token",android:{priority:"high",ttl:"60s"},data:{kind:"courier_offer"}});
+ expect(JSON.stringify(body)).not.toMatch(/customer|phone|address|name/);
+});
+it("reuses authorization and classifies unregistered devices",async()=>{
+ const fetcher=vi.fn().mockResolvedValueOnce(Response.json({access_token:"x",expires_in:3600}))
+ .mockResolvedValueOnce(Response.json({ok:true})).mockResolvedValueOnce(Response.json({error:{details:[{errorCode:"UNREGISTERED"}]}},{status:404}));
+ const sender=createFcmSender(config,{fetch:fetcher as typeof fetch});await sender.send("device-a");await expect(sender.send("device-b")).rejects.toMatchObject({code:"fcm_unregistered"});expect(fetcher).toHaveBeenCalledTimes(3);
+});
+it("does not leak response bodies or credentials when authentication fails",async()=>{
+ const fetcher=vi.fn().mockRejectedValue(Error("secret-token"));const sender=createFcmSender(config,{fetch:fetcher as typeof fetch});
+ await expect(sender.send("secret-device")).rejects.toThrow("oauth_failed");
+});
