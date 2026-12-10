@@ -11,4 +11,13 @@ export async function register() {
 		return;
 	const { bootstrapDatabase } = await import("@el7bboB/db");
 	await bootstrapDatabase();
+	// Push is explicitly opt-in; failures do not prevent the existing server boot.
+	if (process.env.SHAREFAST_PUSH_ENABLED === "true") {
+		try {
+			const { startCourierPushWorker } = await import("./lib/courier-push-worker");
+			startCourierPushWorker();
+		} catch {
+			console.error("[push] worker unavailable");
+		}
+	}
 }
