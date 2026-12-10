@@ -3,14 +3,16 @@ test("manifest and PNG icons are installable with the correct application scope"
  const response=await request.get("/manifest.webmanifest");expect(response.status()).toBe(200);const manifest=await response.json();expect(manifest.display).toBe("standalone");expect(manifest.start_url).toBe("/app?launch=installed");expect(manifest.scope).toBe("/");
  for(const icon of manifest.icons){const response=await request.get(icon.src);expect(response.status()).toBe(200);expect(response.headers()["content-type"]).toContain("image/png");expect((await response.body()).subarray(0,8).toString("hex")).toBe("89504e470d0a1a0a")}
 });
-test("install page offers one install action and only prompts after a click",async({page})=>{
+test("courier page offers an Android APK, while merchants keep PWA installation",async({page})=>{
  await page.goto("/app?role=courier");await expect(page.getByRole("link",{name:"إنشاء حساب المندوب",exact:true})).toBeVisible();
+ await expect(page.getByRole("link",{name:"تحميل تطبيق المندوب لأندرويد",exact:true})).toHaveAttribute("href","/sharefast-courier-android.apk");
+ await page.getByRole("button",{name:/مطعم أو نشاط/}).click();
  await page.evaluate(async()=>{await navigator.serviceWorker.ready});
  await page.evaluate(()=>{const event=new Event("beforeinstallprompt");Object.assign(event,{prompt:async()=>{(window as unknown as {promptCalled:boolean}).promptCalled=true},userChoice:Promise.resolve({outcome:"accepted"})});window.dispatchEvent(event)});
  await page.getByRole("button",{name:"تثبيت التطبيق",exact:true}).click();
  await expect(page.getByText("التطبيق جاهز على جهازك",{exact:true})).toBeVisible();
  expect(await page.evaluate(()=>(window as unknown as {promptCalled:boolean}).promptCalled)).toBe(true);
- await page.getByRole("button",{name:/مطعم أو نشاط/}).click();await expect(page.getByText("تطبيق المطعم وشركة التوصيل متاح للموبايل والكمبيوتر.",{exact:false})).toBeVisible();await expect(page.getByRole("link",{name:"إنشاء حساب جديد",exact:true})).toHaveAttribute("href","/register?role=merchant&app=1");
+ await expect(page.getByText("تطبيق المطعم وشركة التوصيل متاح للموبايل والكمبيوتر.",{exact:false})).toBeVisible();await expect(page.getByRole("link",{name:"إنشاء حساب جديد",exact:true})).toHaveAttribute("href","/register?role=merchant&app=1");
  await page.getByRole("button",{name:/شركة توصيل/}).click();await expect(page.getByRole("link",{name:"إنشاء حساب جديد",exact:true})).toHaveAttribute("href","/register?role=company&app=1");
 });
 test("service worker never caches account APIs or private navigation HTML",async({page})=>{

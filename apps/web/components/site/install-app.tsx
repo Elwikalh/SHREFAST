@@ -28,6 +28,7 @@ export default function InstallApp({ initialRole = "courier", autoOpen = false }
  const platform = useSyncExternalStore(subscribePlatform, getPlatform, serverPlatform);
  const device = platform.startsWith("ios-") ? "ios" : platform;
  const safari = platform === "ios-safari";
+ const courierApk = role === "courier" && device !== "ios";
  const [showHelp, setShowHelp] = useState(false);
  const helpRef = useRef<HTMLDivElement>(null);
  const router = useRouter();
@@ -56,12 +57,12 @@ export default function InstallApp({ initialRole = "courier", autoOpen = false }
     <div className={styles.installBrandBanner}><ShareFastMark size={68} /><div><b>تجربتك. على جهازك.</b><span>نفس الحساب، ونفس البيانات.</span></div></div>
     <div className={styles.installDevice}>{device === "desktop" ? <Monitor size={20} /> : <Smartphone size={20} />}<span>SHARE FAST على {deviceLabel}</span></div>
     <h1 id="install-heading">ثبّت التطبيق.<br /><span>وخلي شغلك معك.</span></h1>
-    <p className={styles.installLead}>افتح حسابك من أيقونة على جهازك، بنفس رقم الموبايل ونفس البيانات. بدون متجر.</p>
+    <p className={styles.installLead}>{courierApk ? "حمّل تطبيق المندوب لأندرويد، وسجّل بنفس حسابك." : "افتح حسابك من أيقونة على جهازك، بنفس رقم الموبايل ونفس البيانات. بدون متجر."}</p>
     <div className={styles.installActions}>
-     {installed ? <p role="status" className={styles.installSuccess}><Check size={20} /> التطبيق جاهز على جهازك</p> : <button type="button" className={styles.primary} disabled={installing || device === "detecting"} onClick={handleInstall} aria-expanded={showHelp} aria-controls={showHelp ? "install-quick-help" : undefined}><Download size={20} />{installing ? "جارٍ فتح التثبيت…" : "تثبيت التطبيق"}</button>}
+     {courierApk ? <a className={styles.primary} href="/sharefast-courier-android.apk" download><Download size={20} />تحميل تطبيق المندوب لأندرويد</a> : installed ? <p role="status" className={styles.installSuccess}><Check size={20} /> التطبيق جاهز على جهازك</p> : <button type="button" className={styles.primary} disabled={installing || device === "detecting"} onClick={handleInstall} aria-expanded={showHelp} aria-controls={showHelp ? "install-quick-help" : undefined}><Download size={20} />{installing ? "جارٍ فتح التثبيت…" : "تثبيت التطبيق"}</button>}
     </div>
-    {!installed && <p className={styles.installFootnote}>{device === "ios" ? "على iPhone، نعرض لك الخطوتين اللازمتين للإضافة بعد الضغط." : "يفتح الزر نافذة التثبيت إذا كان متصفحك يدعمها."}</p>}
-    {showHelp && !installed && <div id="install-quick-help" className={styles.installQuickHelp} tabIndex={-1} ref={helpRef}>
+    {courierApk ? <p className={styles.installFootnote}>نسخة أندرويد للاختبار. اسمح بالإشعارات عند فتحها؛ لم تُختبر الإشعارات على جهاز بعد.</p> : !installed && <p className={styles.installFootnote}>{device === "ios" ? "على iPhone، نعرض لك الخطوتين اللازمتين للإضافة بعد الضغط." : "يفتح الزر نافذة التثبيت إذا كان متصفحك يدعمها."}</p>}
+    {showHelp && !installed && !courierApk && <div id="install-quick-help" className={styles.installQuickHelp} tabIndex={-1} ref={helpRef}>
      <h2>{device === "ios" ? "أضفه إلى الشاشة الرئيسية" : "أكمل التثبيت من المتصفح"}</h2>
      {device === "ios" ? <>
       <p>{safari ? "Safari يحتاج تأكيد الإضافة من قائمة المشاركة." : "افتح هذه الصفحة في Safari، ثم أكمل الخطوتين التاليتين."}</p>
