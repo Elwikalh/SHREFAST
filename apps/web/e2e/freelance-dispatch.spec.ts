@@ -108,3 +108,11 @@ test("assigned El7bbob food order shows the range without claiming ready",async(
  await page.goto("/wasl");const ready=page.getByRole("region",{name:"جاهزية طلبات المطعم"});
  await expect(ready).toContainText("١٠–١٥ دقيقة"); await expect(ready).not.toContainText("جاهز للاستلام");
 });
+test("courier sees the server's busy state instead of a misleading empty list",async({page})=>{
+ await mock(page);await page.route("**/api/wasl/freelance/offers",route=>route.fulfill({contentType:"application/json",body:JSON.stringify({ok:true,available:true,busy:true,offers:[]})}));
+ await page.goto("/wasl");await expect(panel(page)).toContainText("الخادم مسجل عليك رحلة لم تنتهِ");await expect(panel(page).getByRole("button",{name:"قبول هذا الطلب"})).toHaveCount(0);
+});
+test("idle courier sees when no eligible offers are available",async({page})=>{
+ await mock(page);await page.route("**/api/wasl/freelance/offers",route=>route.fulfill({contentType:"application/json",body:JSON.stringify({ok:true,available:true,busy:false,offers:[]})}));
+ await page.goto("/wasl");await expect(panel(page)).toContainText("لا توجد رحلات مؤهلة في نطاق حسابك حاليًا");
+});
