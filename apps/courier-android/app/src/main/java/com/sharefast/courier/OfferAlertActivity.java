@@ -28,24 +28,28 @@ public final class OfferAlertActivity extends Activity {
  private static final String ORIGIN="https://sharefastweb-production.up.railway.app";
  private static final AtomicBoolean CLAIMING=new AtomicBoolean(false);
  private static final java.util.concurrent.ExecutorService EXECUTOR=Executors.newSingleThreadExecutor();
- private TextView status; private Button accept; private String ref, account;
+ private TextView status; private Button accept; private String ref, account, tag;
  @Override public void onCreate(Bundle state) {
   super.onCreate(state);
   if (Build.VERSION.SDK_INT>=27) {setShowWhenLocked(true);setTurnScreenOn(true);}
   else getWindow().addFlags(WindowManager.LayoutParams.FLAG_SHOW_WHEN_LOCKED|WindowManager.LayoutParams.FLAG_TURN_SCREEN_ON);
-  Intent intent=getIntent();ref=bounded(intent.getStringExtra("ref"),80);account=bounded(intent.getStringExtra("account"),128);
+  Intent intent=getIntent();ref=bounded(intent.getStringExtra("ref"),80);account=bounded(intent.getStringExtra("account"),128);tag=bounded(intent.getStringExtra("tag"),50);
+  if(ACTION_ACCEPT.equals(intent.getAction()) || "com.sharefast.courier.OPEN_OFFER".equals(intent.getAction())) stopAlert();
   if(ref.isEmpty()||account.isEmpty()){finish();return;}
   LinearLayout root=new LinearLayout(this);root.setOrientation(LinearLayout.VERTICAL);root.setPadding(32,64,32,32);root.setGravity(Gravity.CENTER);
   TextView title=new TextView(this);title.setText("طلب توصيل جديد");title.setTextSize(25);title.setTypeface(null,Typeface.BOLD);title.setGravity(Gravity.CENTER);root.addView(title);
   TextView details=new TextView(this);details.setTextSize(20);details.setGravity(Gravity.CENTER);details.setPadding(0,32,0,32);
-  details.setText("من: "+bounded(intent.getStringExtra("merchant"),80)+"\nمنطقة الاستلام: "+bounded(intent.getStringExtra("pickup"),80)+"\nمنطقة التوصيل: "+bounded(intent.getStringExtra("destination"),80)+"\nأجرة التوصيل: "+bounded(intent.getStringExtra("fee"),30)+" ج");root.addView(details);
+  String merchant=bounded(intent.getStringExtra("merchant"),80);
+  details.setText(merchant.isEmpty()?"التحقق من الطلب: "+ref:"من: "+merchant+"\nمنطقة الاستلام: "+bounded(intent.getStringExtra("pickup"),80)+"\nمنطقة التوصيل: "+bounded(intent.getStringExtra("destination"),80)+"\nأجرة التوصيل: "+bounded(intent.getStringExtra("fee"),30)+" ج");root.addView(details);
   status=new TextView(this);status.setTextSize(17);status.setGravity(Gravity.CENTER);root.addView(status);
   accept=new Button(this);accept.setText("قبول العرض");accept.setOnClickListener(v->unlockAndClaim());root.addView(accept);
-  Button close=new Button(this);close.setText("إغلاق");close.setOnClickListener(v->finish());root.addView(close);setContentView(root);
+  Button close=new Button(this);close.setText("إغلاق");close.setOnClickListener(v->{stopAlert();finish();});root.addView(close);setContentView(root);
   if(ACTION_ACCEPT.equals(intent.getAction()) && state==null)unlockAndClaim();
  }
  private static String bounded(String text,int max){if(text==null)return "";String s=text.replaceAll("[\\p{Cntrl}]", " ").trim();return s.length()>max?s.substring(0,max):s;}
+ private void stopAlert(){if(!tag.isEmpty())((NotificationManager)getSystemService(NOTIFICATION_SERVICE)).cancel(tag,0);}
  private void unlockAndClaim(){
+  stopAlert();
   KeyguardManager keyguard=(KeyguardManager)getSystemService(KEYGUARD_SERVICE);
   if(keyguard!=null && keyguard.isKeyguardLocked()){
    if(Build.VERSION.SDK_INT>=26){status.setText("افتح قفل الموبايل لتأكيد القبول");keyguard.requestDismissKeyguard(this,new KeyguardManager.KeyguardDismissCallback(){@Override public void onDismissSucceeded(){claim();}@Override public void onDismissError(){status.setText("افتح القفل وحاول مرة تانية");}});}
@@ -77,7 +81,7 @@ public final class OfferAlertActivity extends Activity {
     if(isFinishing()||isDestroyed())return;
     if(success){status.setText("تم قبول الطلب بنجاح");accept.setEnabled(false);}
     else if(response==409){status.setText("تعذّر قبول العرض؛ راجع حالة الطلب أو توافرك");accept.setEnabled(false);}
-    else {status.setText("القبول غير مؤكد؛ تأكد من الاتصال وحاول نفس العرض مرة تانية");accept.setEnabled(true);}
+    else {status.setText("القبول غير مؤكد؛ تأكد من الاتصال وتسجيل الدخول بنفس الحساب، وحاول نفس العرض مرة تانية");accept.setEnabled(true);}
    });
   });
  }

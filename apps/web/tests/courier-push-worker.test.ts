@@ -34,3 +34,16 @@ it("routes the system ringtone protocol without changing the legacy path",async(
  const o=setup();o.list.mockResolvedValue([{token:"v3-device",user,notificationVersion:3}]);
  await runPushCycle(o);expect(o.send).toHaveBeenCalledWith("v3-device","offer",3);
 });
+it("v4 prepares an account-bound delivery before sending only safe offer details",async()=>{
+ const o=setup();o.list.mockResolvedValue([{token:"v4",user,notificationVersion:4}]);
+ o.offers.mockResolvedValue({offers:[{ref:"SX-1",merchantName:"Shop",pickupZone:"A",destinationZone:"B",feeEGP:20,customerPhone:"private"}]});
+ const prepareActionable=vi.fn(),sendActionable=vi.fn();await runPushCycle({...o,prepareActionable,sendActionable});
+ expect(prepareActionable).toHaveBeenCalledOnce();expect(sendActionable).toHaveBeenCalledOnce();expect(o.send).not.toHaveBeenCalled();
+ expect(sendActionable.mock.calls[0]![1]).toEqual({ack:expect.any(String),account:"account",ref:"SX-1",merchant:"Shop",pickup:"A",destination:"B",fee:"20"});
+ expect(prepareActionable.mock.invocationCallOrder[0]).toBeLessThan(sendActionable.mock.invocationCallOrder[0]!);
+});
+it("v4 falls back to the familiar generic push if preview details are incomplete",async()=>{
+ const o=setup();o.list.mockResolvedValue([{token:"v4",user,notificationVersion:4}]);
+ const prepareActionable=vi.fn(),sendActionable=vi.fn();await runPushCycle({...o,prepareActionable,sendActionable});
+ expect(prepareActionable).not.toHaveBeenCalled();expect(sendActionable).not.toHaveBeenCalled();expect(o.send).toHaveBeenCalledWith("v4","offer",3);
+});

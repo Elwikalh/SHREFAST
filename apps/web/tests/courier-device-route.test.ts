@@ -28,10 +28,15 @@ it("never leaks token or server errors",async()=>{
 it("registers the updated notification capability and rejects unrecognised versions",async()=>{
  const response=await POST(request({token:device,notificationVersion:2}));
  expect(response.status).toBe(200);expect(mocks.register).toHaveBeenCalledWith("server-id","a".repeat(64),device,2);
- for(const version of [0,4,"2",null]) expect((await POST(request({token:device,notificationVersion:version}))).status).toBe(400);
+ for(const version of [0,5,"2",null]) expect((await POST(request({token:device,notificationVersion:version}))).status).toBe(400);
 });
 
 it("registers the system-ringtone protocol",async()=>{
  const r=await POST(request({token:device,notificationVersion:3}));expect(r.status).toBe(200);
  expect(mocks.register).toHaveBeenCalledWith("server-id","a".repeat(64),device,3);
+});
+
+it("registers the actionable offer protocol",async()=>{
+ const r=await POST(request({token:device,notificationVersion:4}));expect(r.status).toBe(200);
+ expect(mocks.register).toHaveBeenCalledWith("server-id","a".repeat(64),device,4);
 });

@@ -12,7 +12,7 @@ export async function POST(request: Request) {
  const session=sessionToken(request);
  if(!session) return NextResponse.json({ok:false,error:"authentication_required"},{status:401,headers});
  if(new URL(request.url).search) return NextResponse.json({ok:false,error:"invalid_fields"},{status:400,headers});
- let device: {token:string; notificationVersion:1|2|3};
+ let device: {token:string; notificationVersion:1|2|3|4};
  try {device=parseDeviceRegistration(await readJsonRecord(request));}
  catch {return NextResponse.json({ok:false,error:"invalid_fields"},{status:400,headers});}
  try {if(device.notificationVersion===1) await registerCourierDevice(user.id,session,device.token);

@@ -57,3 +57,16 @@ it("uses the system ringtone channel only for the newest Android version",async(
  expect(body.message.android.notification).toMatchObject({channel_id:"courier_alerts_v3",default_sound:true});
  expect(body.message.android.notification).not.toHaveProperty("sound");
 });
+it("sends actionable data without private customer fields and a matching generic fallback tag",async()=>{
+ const fetcher=vi.fn().mockResolvedValueOnce(Response.json({access_token:"mock",expires_in:3600})).mockResolvedValue(Response.json({name:"ok"}));
+ const sender=createFcmSender(config,{fetch:fetcher as typeof fetch});
+ const ack="c5bda3ca-ec2c-4db6-9e51-158b0445820a";
+ await sender.sendActionable("device",{ack,account:"account",ref:"SX-1",merchant:"Shop",pickup:"A",destination:"B",fee:"20"});
+ await sender.sendOfferFallback("device",ack);
+ const action=JSON.parse((fetcher.mock.calls[1]![1] as RequestInit).body as string).message;
+ const fallback=JSON.parse((fetcher.mock.calls[2]![1] as RequestInit).body as string).message;
+ expect(action).not.toHaveProperty("notification");expect(action.android).toEqual({priority:"high",ttl:"60s"});
+ expect(action.data).toEqual({protocol:"actionable-v1",ack,account:"account",ref:"SX-1",merchant:"Shop",pickup:"A",destination:"B",fee:"20"});
+ expect(fallback.android.notification.tag).toBe("offer-"+ack);expect(fallback.notification.title).toBe("طلب توصيل جديد");
+ expect(JSON.stringify(action)).not.toMatch(/customer|phone|address/);
+});
