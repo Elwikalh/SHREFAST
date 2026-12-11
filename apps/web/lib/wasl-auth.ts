@@ -42,6 +42,8 @@ export const cookieName = () =>
 		? "__Host-sharefast_session"
 		: "sharefast_session";
 export const SESSION_SECONDS = 30 * 24 * 3600;
+// An active courier stays signed in across app restarts; renewed on account load.
+export const COURIER_SESSION_SECONDS = 365 * 24 * 3600;
 const digest = (token: string) =>
 	createHash("sha256").update(token).digest("hex");
 function rows<T>(value: unknown): T[] {
@@ -237,6 +239,20 @@ export async function getPrincipal(
   AND (a.role <> 'courier' OR c.status = 'active') LIMIT 1`);
 	return rows<Principal>(result)[0] || null;
 }
+export async function renewCourierSession(request: Request, accountId: string): Promise<string | null> {
+ const token = sessionToken(request);
+ if (!token) return null;
+ // Renew only a still-live session belonging to an active courier. The WHERE
+ // clause prevents a concurrent logout or suspension from resurrecting it.
+ const result = await db.execute(sql`UPDATE wasl_sessions s
+ SET expires_at = now() + interval '365 days'
+ FROM wasl_accounts a JOIN wasl_courier_accounts c ON c.ref = a.courier_ref
+ WHERE s.token_hash = ${digest(token)} AND s.account_id = ${accountId}
+ AND s.account_id = a.id AND s.expires_at > now()
+ AND a.role = 'courier' AND a.status = 'active' AND c.status = 'active'
+ RETURNING s.token_hash`);
+ return rows(result).length === 1 ? token : null;
+}
 export async function destroySession(request: Request) {
 	const token = sessionToken(request);
 	if (token) {
@@ -249,12 +265,13 @@ export async function destroySession(request: Request) {
 export function setSessionCookie(
 	response: import("next/server").NextResponse,
 	token: string,
+	maxAge = SESSION_SECONDS,
 ) {
 	response.cookies.set(cookieName(), token, {
 		httpOnly: true,
 		secure: process.env.NODE_ENV === "production",
 		sameSite: "lax",
 		path: "/",
-		maxAge: SESSION_SECONDS,
+		maxAge,
 	});
 }

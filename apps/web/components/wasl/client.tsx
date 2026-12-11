@@ -5,16 +5,12 @@ import FreelanceDispatchPanel from "./freelance-dispatch-panel";
 import dynamic from "next/dynamic";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useEffect, useState, useSyncExternalStore } from "react";
+import { useEffect, useState } from "react";
 import { AlertCircle, LoaderCircle, LogOut, RotateCcw } from "lucide-react";
 import type { Principal } from "@/lib/wasl-auth";
 import { apiFetch } from "@/lib/wasl-api";
 import QuickRequest from "./quick-request";
 import PreparationAlerts from "./preparation-alerts";
-import { isAndroidWebView } from "@/lib/android-webview";
-const subscribeBrowser = () => () => {};
-const getAndroidWebView = () => isAndroidWebView(navigator.userAgent);
-const getServerAndroidWebView = () => false;
 const Portal = dynamic(() => import("./portal"), {
 	ssr: false,
 	loading: () => (
@@ -26,7 +22,6 @@ const Portal = dynamic(() => import("./portal"), {
 });
 export default function WaslClient({ quickRequest = false }: { quickRequest?: boolean }) {
 	const router = useRouter();
-	const androidWebView = useSyncExternalStore(subscribeBrowser, getAndroidWebView, getServerAndroidWebView);
 	const [user, setUser] = useState<Principal | null>(null),
 		[error, setError] = useState(false),
 		[retry, setRetry] = useState(0);
@@ -97,7 +92,7 @@ export default function WaslClient({ quickRequest = false }: { quickRequest?: bo
  if (quickRequest) return user.role === "merchant" ? <><OwnedPolicyBanner key={"policy:"+user.id} accountId={user.id} /><FreelanceDispatchPanel key={"dispatch:"+user.id} accountId={user.id} role="merchant" /><QuickRequest principal={user} /></> : <main className="portal-loading"><div>طلب مندوب متاح من حساب مطعم أو نشاط تجاري.</div><Link href="/wasl">العودة إلى لوحة حسابك</Link></main>;
 	return (
 		<>
-			<div className="account-session-bar">
+			{user.role !== "courier" && <div className="account-session-bar">
 				<span>
 					<b>{user.name}</b>{" "}
 					<small>
@@ -106,11 +101,11 @@ export default function WaslClient({ quickRequest = false }: { quickRequest?: bo
 							: "رقم الهاتف غير موثّق"}
 					</small>
 				</span>
-				{!(user.role === "courier" && androidWebView) && <Link className="account-install-link" href={`/app?role=${user.role === "admin" ? "merchant" : user.role}`}>{user.role === "courier" ? "تحميل تطبيق المندوب" : "تثبيت التطبيق"}</Link>}
+				<Link className="account-install-link" href={`/app?role=${user.role === "admin" ? "merchant" : user.role}`}>تثبيت التطبيق</Link>
                 <button onClick={logout}>
 					<LogOut size={16} aria-hidden="true" /> تسجيل الخروج
 				</button>
-			</div>
+			</div>}
 			{["admin", "company"].includes(user.role) && (
 				<div className="portal-review-notice" role="note">
 					بعض التقارير تحتوي بيانات توضيحية ولا تصلح للحسابات المالية. الطلبات المرتبطة بحسابك تُحمّل من الخادم.

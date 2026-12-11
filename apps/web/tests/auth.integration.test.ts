@@ -180,6 +180,36 @@ describe("registration and opaque sessions against embedded PostgreSQL", () => {
 		expect((await logout(req("auth/logout", {}, session))).status).toBe(200);
 		expect((await me(req("auth/me", undefined, session))).status).toBe(401);
 	});
+	it("renews active courier sessions without saving a password and still honors logout", async () => {
+		const courier = await account({ role: "courier", phone: "01000000002" });
+		const response = await me(req("auth/me", undefined, courier.cookie));
+		expect(response.status).toBe(200);
+		expect(response.headers.get("set-cookie")).toContain("Max-Age=31536000");
+		expect(response.headers.get("set-cookie")).toContain("HttpOnly");
+		const expiry = await database.query<{ days: number }>("SELECT EXTRACT(EPOCH FROM (expires_at - now())) / 86400 AS days FROM wasl_sessions");
+		expect(Number(expiry.rows[0]!.days)).toBeGreaterThan(364);
+		expect((await logout(req("auth/logout", {}, courier.cookie))).status).toBe(200);
+		const after = await me(req("auth/me", undefined, courier.cookie));
+		expect(after.status).toBe(401);
+		expect(after.headers.get("set-cookie")).toBeNull();
+	});
+	it("never renews an expired or suspended courier session", async () => {
+		const courier = await account({ role: "courier", phone: "01000000002" });
+		await database.exec("UPDATE wasl_sessions SET expires_at = now() - interval '1 minute'");
+		const expired = await me(req("auth/me", undefined, courier.cookie));
+		expect(expired.status).toBe(401);
+		expect(expired.headers.get("set-cookie")).toBeNull();
+		await database.exec("UPDATE wasl_sessions SET expires_at = now() + interval '1 day'; UPDATE wasl_courier_accounts SET status='suspended'");
+		const suspended = await me(req("auth/me", undefined, courier.cookie));
+		expect(suspended.status).toBe(401);
+		expect(suspended.headers.get("set-cookie")).toBeNull();
+	});
+	it("does not extend merchant sessions", async () => {
+		const merchant = await account();
+		const response = await me(req("auth/me", undefined, merchant.cookie));
+		expect(response.status).toBe(200);
+		expect(response.headers.get("set-cookie")).toBeNull();
+	});
 	it("rejects expired or forged cookies", async () => {
 		const a = await account();
 		await database.exec(

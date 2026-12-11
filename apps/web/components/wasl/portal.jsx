@@ -13203,7 +13203,7 @@ function Vm({ store: e }) {
 																			className: "tag",
 																			children: Pm[i.vehicle] || "مركبة",
 																		}),
-																		(0, p.jsx)("span", {
+																		(x.required || !y) && (0, p.jsx)("span", {
 																			className: "tag",
 																			style: y
 																				? void 0
@@ -13214,7 +13214,7 @@ function Vm({ store: e }) {
 																			children: y
 																				? x.required
 																					? "اشتراكك نشط"
-																					: "العمل مجاني حاليًا"
+																					: null
 																				: "اشتراك مطلوب",
 																		}),
 																	],
