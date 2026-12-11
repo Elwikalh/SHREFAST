@@ -109,14 +109,13 @@ export default function WaslClient({ quickRequest = false }: { quickRequest?: bo
 			</div>}
 			{["admin", "company"].includes(user.role) && (
 				<div className="portal-review-notice" role="note">
-					بعض التقارير تحتوي بيانات توضيحية ولا تصلح للحسابات المالية. الطلبات المرتبطة بحسابك تُحمّل من الخادم.
+					تنبيه: بعض مؤشرات ولوحات وخرائط التشغيل بيانات توضيحية وليست متابعة مباشرة أو تقارير مالية. راجع البيانات الفعلية قبل اتخاذ أي قرار.
 				</div>
 			)}
       {user.role === "merchant" && <FreelanceDispatchPanel key={"dispatch:"+user.id} accountId={user.id} role="merchant" />}
-			{user.role === "admin" && <Link href="/wasl/delivery-pricing">إعدادات تسعيرة التوصيل</Link>}
+			{user.role === "admin" && <nav className="admin-tools" aria-label="أدوات إدارة المنصة"><Link href="/wasl/delivery-pricing">إعدادات تسعيرة التوصيل</Link><Link href="/wasl/owned-restaurants">سياسة الحبوب والفروع الموثقة</Link></nav>}
 			{user.role === "merchant" && <OwnedPolicyBanner key={"policy:"+user.id} accountId={user.id} />}
 			{["admin","merchant","company"].includes(user.role) && <DispatchQueuePanel key={"queue:"+user.id} accountId={user.id} />}
-			{user.role === "admin" && <Link href="/wasl/owned-restaurants">سياسة الحبوب والفروع الموثقة</Link>}
 			{user.role === "courier" ? <PreparationAlerts key={"ready:"+user.id} accountId={user.id} render={alerts => <FreelanceDispatchPanel key={"dispatch:"+user.id} accountId={user.id} role="courier" renderCourier={network => <Portal principal={user} courierNetwork={{...network,diagnostics:<CourierPushStatus />,content:<>{alerts}{network.content}</>}} />} />} /> : <Portal principal={user} />}
 		</>
 	);

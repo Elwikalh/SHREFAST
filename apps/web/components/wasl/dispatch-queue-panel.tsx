@@ -54,7 +54,7 @@ export default function DispatchQueuePanel({
     };
   }, [accountId]);
   return (
-    <section className="portal-review-notice">
+    <section className="dispatch-summary">
       <details>
         <summary>
           طابور المنتظر للإسناد{" "}

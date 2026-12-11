@@ -91,13 +91,15 @@ export default function FreelanceDispatchPanel({accountId,role,renderCourier}:{a
     return renderCourier({online:setting?.enabled===true,canToggle:!!setting && !working && !pending,
       setOnline:next=>void toggle(next),content});
   }
-  return <section className="portal-review-notice" aria-label="عروض شبكة المناديب">
+  return <section className="network-settings" aria-label="عروض شبكة المناديب">
     <h2>{role==="merchant"?"إتاحة الطلبات لشبكة المندوبين":"عروض الطلبات المستقلة"}</h2>
     <p>{role==="merchant"?"تفعيل صريح لطلبات نشاطك غير المسندة لشركة أو مندوب فقط. لا يغير رحلة مقبولة. طلبات الحبوب القادمة من الربط الموقّع تطلب الشبكة تلقائيًا، ولا يوقفها هذا المفتاح."
       :"هذا المفتاح يخص استقبال عروض الشبكة فقط. النطاق هو المحافظة والمنطقة المسجلتان بحسابك، وليس تحديد موقع GPS. لا تُكشف بيانات العميل قبل القبول."}</p>
-    <button type="button" onClick={()=>void toggle()} disabled={!setting || working || !!pending}>
+    {role==="merchant" && <p>تنبيه: الإتاحة لا تعني الإسناد لأقرب مندوب تلقائيًا؛ يُؤكَّد الإسناد بعد قبول مندوب مؤهل.</p>}
+    <button className="btn btn-o" type="button" onClick={()=>void toggle()} disabled={!setting || working || !!pending}>
       {setting?.enabled?"إيقاف عروض الشبكة":"تفعيل عروض الشبكة"}
     </button>
+    {setting && <p className="network-settings-status" role="status">{setting.enabled ? "عروض الشبكة مفعّلة" : "عروض الشبكة متوقفة"}</p>}
     {message && <p role="status">{message}</p>}
     {pending && <div><p>نتيجة قبول {pending} لم تُحسم. لا تقبل طلبًا آخر قبل التحقق.</p>
       <button type="button" disabled={working} onClick={()=>void claim(pending)}>إعادة التحقق من نفس الطلب</button></div>}
