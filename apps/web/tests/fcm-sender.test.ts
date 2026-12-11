@@ -17,7 +17,10 @@ it("signs scoped OAuth assertions and sends generic high-priority messages witho
  const verifier=createVerify("RSA-SHA256");verifier.update(header+"."+payload);verifier.end();expect(verifier.verify(publicKey,Buffer.from(signature!,"base64url"))).toBe(true);
  expect(JSON.parse(Buffer.from(payload!,"base64url").toString())).toMatchObject({scope:"https://www.googleapis.com/auth/firebase.messaging",iss:config.clientEmail});
  const [fcmUrl,fcmRequest]=fetcher.mock.calls[1] as [string,RequestInit];expect(fcmUrl).toContain("/projects/sharefast-test/messages:send");
- const body=JSON.parse(fcmRequest.body as string);expect(body.message).toEqual({token:"test-device-token",android:{priority:"high",ttl:"60s"},data:{kind:"courier_offer"}});
+ const body=JSON.parse(fcmRequest.body as string);expect(body.message).toEqual({token:"test-device-token",
+  notification:{title:"طلب توصيل جديد",body:"افتح شير فاست لمعرفة التفاصيل."},
+  android:{priority:"high",ttl:"60s",notification:{channel_id:"courier_offers",icon:"ic_notification",notification_priority:"PRIORITY_HIGH",default_sound:true,default_vibrate_timings:true}},
+  data:{kind:"courier_offer"}});
  expect(JSON.stringify(body)).not.toMatch(/customer|phone|address|name/);
 });
 it("reuses authorization and classifies unregistered devices",async()=>{
