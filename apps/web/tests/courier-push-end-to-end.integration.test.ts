@@ -9,6 +9,7 @@ import {ensureAuthTables} from "../lib/wasl-auth";
 import {ensureFreelanceDispatch,saveDispatchSetting} from "../lib/freelance-dispatch";
 import {registerCourierDevice} from "../lib/courier-device";
 import {runDatabasePushCycle} from "../lib/courier-push-worker";
+import {readCourierPushStatus} from "../lib/courier-push-status";
 import type {Principal} from "../lib/wasl-auth";
 const db=new PGlite(),dialect=new PgDialect();
 const principal=(id:string,ref:string,role:Principal['role']):Principal=>({id,ref,role,name:"test",phone:"01000000001",zone:"zone",governorate:"gov",address:"",status:"active",phoneVerified:false});
@@ -30,8 +31,12 @@ beforeAll(async()=>{
 },30000);
 afterAll(()=>db.close());
 it("links real eligible-order logic to a single generic device push",async()=>{
+ expect(await readCourierPushStatus("courier",session)).toEqual({registered:true,latest:null,latestAt:null});
+ expect(await readCourierPushStatus("courier","other-session")).toEqual({registered:false,latest:null,latestAt:null});
+ expect(await readCourierPushStatus("other-account",session)).toEqual({registered:false,latest:null,latestAt:null});
  const send=vi.fn().mockResolvedValue(undefined);await runDatabasePushCycle({send});await runDatabasePushCycle({send});
  expect(send).toHaveBeenCalledTimes(1);expect(send).toHaveBeenCalledWith(token);
+ expect(await readCourierPushStatus("courier",session)).toEqual({registered:true,latest:"sent",latestAt:expect.any(String)});
  const recorded=await db.query("SELECT state,order_ref FROM sharefast_push_deliveries");expect(recorded.rows).toEqual([{state:'sent',order_ref:'SX-10'}]);
 });
 it("does not notify after logout even when an eligible order remains",async()=>{

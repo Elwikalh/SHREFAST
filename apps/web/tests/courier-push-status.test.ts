@@ -1,0 +1,12 @@
+import {beforeEach,expect,it,vi} from "vitest";
+const f=vi.hoisted(()=>({authorize:vi.fn(),session:vi.fn(),read:vi.fn()}));
+vi.mock("@/lib/wasl-access",()=>({authorizeWasl:f.authorize}));
+vi.mock("@/lib/wasl-auth",()=>({sessionToken:f.session}));
+vi.mock("@/lib/courier-push-status",()=>({readCourierPushStatus:f.read}));
+import {GET} from "../app/api/wasl/courier-push-status/route";
+const request=(query="")=>new Request("https://test.invalid/api/wasl/courier-push-status"+query);
+beforeEach(()=>{vi.resetAllMocks();f.authorize.mockResolvedValue({id:"courier-1",role:"courier"});f.session.mockReturnValue("secret-session");f.read.mockResolvedValue({registered:true,latest:"sent",latestAt:"2026-12-11T00:00:00.000Z"})});
+it("requires authentication",async()=>{f.authorize.mockResolvedValue(Response.json({error:"auth"},{status:401}));expect((await GET(request())).status).toBe(401);expect(f.read).not.toHaveBeenCalled()});
+it("denies other roles and query parameters",async()=>{f.authorize.mockResolvedValue({role:"merchant"});expect((await GET(request())).status).toBe(403);f.authorize.mockResolvedValue({id:"courier-1",role:"courier"});expect((await GET(request("?account=other"))).status).toBe(400);expect(f.read).not.toHaveBeenCalled()});
+it("limits diagnostics to the current session and prevents caching",async()=>{const r=await GET(request());expect(f.read).toHaveBeenCalledWith("courier-1","secret-session");expect(await r.json()).toEqual({ok:true,registered:true,latest:"sent",latestAt:"2026-12-11T00:00:00.000Z"});expect(r.headers.get("cache-control")).toBe("no-store")});
+it("reports unavailable rather than returning stale data",async()=>{f.read.mockRejectedValue(Error("secret internal error"));const r=await GET(request());expect(r.status).toBe(503);expect(await r.json()).toEqual({ok:false,error:"unavailable"})});

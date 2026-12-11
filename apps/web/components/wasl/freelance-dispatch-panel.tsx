@@ -1,7 +1,7 @@
 "use client";
 import { useEffect, useState, type ReactNode } from "react";
 import { apiFetch } from "@/lib/wasl-api";
-export type CourierNetworkView={online:boolean;canToggle:boolean;setOnline:(next:boolean)=>void;content:ReactNode};
+export type CourierNetworkView={online:boolean;canToggle:boolean;setOnline:(next:boolean)=>void;content:ReactNode;diagnostics?:ReactNode};
 type Setting={enabled:boolean;revision:number};
 type Offer={ref:string;merchantName:string;pickupZone:string;destinationZone:string;feeEGP:number;readyMinutes:number|null;readyAt:string|null;restaurantPriority:boolean;defaultPreparationRange?:boolean;preparationNeedsReview?:boolean};
 function preparationMessage(o:Offer) {

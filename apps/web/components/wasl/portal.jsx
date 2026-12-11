@@ -13149,6 +13149,7 @@ function Vm({ store: e }) {
 											},
 											children: "حسابي",
 										}),
+										i && e.courierDiagnostics,
 										i
 											? (0, p.jsxs)(p.Fragment, {
 													children: [
@@ -14072,6 +14073,7 @@ function L2({ principal, courierNetwork }) {
 		setCourierOn: courierNetwork ? courierNetwork.setOnline : h,
 		courierCanToggle: courierNetwork ? courierNetwork.canToggle : true,
 		courierOfferContent: courierNetwork?.content,
+		courierDiagnostics: courierNetwork?.diagnostics,
 		newRequest: za,
 		acceptOrder: jt,
 		declineOrder: ba,

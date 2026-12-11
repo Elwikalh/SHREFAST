@@ -11,6 +11,7 @@ import type { Principal } from "@/lib/wasl-auth";
 import { apiFetch } from "@/lib/wasl-api";
 import QuickRequest from "./quick-request";
 import PreparationAlerts from "./preparation-alerts";
+import CourierPushStatus from "./courier-push-status";
 const Portal = dynamic(() => import("./portal"), {
 	ssr: false,
 	loading: () => (
@@ -116,7 +117,7 @@ export default function WaslClient({ quickRequest = false }: { quickRequest?: bo
 			{user.role === "merchant" && <OwnedPolicyBanner key={"policy:"+user.id} accountId={user.id} />}
 			{["admin","merchant","company"].includes(user.role) && <DispatchQueuePanel key={"queue:"+user.id} accountId={user.id} />}
 			{user.role === "admin" && <Link href="/wasl/owned-restaurants">سياسة الحبوب والفروع الموثقة</Link>}
-			{user.role === "courier" ? <PreparationAlerts key={"ready:"+user.id} accountId={user.id} render={alerts => <FreelanceDispatchPanel key={"dispatch:"+user.id} accountId={user.id} role="courier" renderCourier={network => <Portal principal={user} courierNetwork={{...network,content:<>{alerts}{network.content}</>}} />} />} /> : <Portal principal={user} />}
+			{user.role === "courier" ? <PreparationAlerts key={"ready:"+user.id} accountId={user.id} render={alerts => <FreelanceDispatchPanel key={"dispatch:"+user.id} accountId={user.id} role="courier" renderCourier={network => <Portal principal={user} courierNetwork={{...network,diagnostics:<CourierPushStatus />,content:<>{alerts}{network.content}</>}} />} />} /> : <Portal principal={user} />}
 		</>
 	);
 }
