@@ -9,7 +9,7 @@ COPY . .
 # The public APK is reconstructed from source-controlled text chunks and
 # verified before the image is built; signing credentials never enter the image.
 RUN cat apps/web/apk-src/courier.apk.b64.* | base64 -d > apps/web/public/sharefast-courier-android.apk \
- && echo "b2e7e84ba338d50dcb87fd55a0c34afcf09b2fa264253e92ded572fb49d4c35c  apps/web/public/sharefast-courier-android.apk" | sha256sum -c -
+ && echo "9016bb8c733b2a4bc2f5afe29785f22b353ace87b78bc2e4dfcb041fd3929d72  apps/web/public/sharefast-courier-android.apk" | sha256sum -c -
 RUN pnpm install --frozen-lockfile
 # Enforce local quality gates even before GitHub Actions can be enabled.
 # Embedded PostgreSQL tests do not connect to the production DATABASE_URL.
