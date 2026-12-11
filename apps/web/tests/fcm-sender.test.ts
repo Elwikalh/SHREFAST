@@ -32,3 +32,11 @@ it("does not leak response bodies or credentials when authentication fails",asyn
  const fetcher=vi.fn().mockRejectedValue(Error("secret-token"));const sender=createFcmSender(config,{fetch:fetcher as typeof fetch});
  await expect(sender.send("secret-device")).rejects.toThrow("oauth_failed");
 });
+it("sends a distinct generic kitchen-ready message without customer or order information",async()=>{
+ const fetcher=vi.fn().mockResolvedValueOnce(Response.json({access_token:"mock",expires_in:3600})).mockResolvedValueOnce(Response.json({name:"ok"}));
+ await createFcmSender(config,{fetch:fetcher as typeof fetch}).send("device","ready");
+ const body=JSON.parse((fetcher.mock.calls[1]![1] as RequestInit).body as string);
+ expect(body.message.notification).toEqual({title:"الطلب جاهز للاستلام",body:"افتح شير فاست وراجع رحلتك."});
+ expect(body.message.data).toEqual({kind:"courier_ready"});expect(body.message.android.priority).toBe("high");
+ expect(JSON.stringify(body)).not.toMatch(/customer|phone|address|order_ref/);
+});

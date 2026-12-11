@@ -21,7 +21,7 @@ const messages:Record<string,string>={
 };
 export default function FreelanceDispatchPanel({accountId,role,renderCourier}:{accountId:string;role:"merchant"|"courier";renderCourier?:(view:CourierNetworkView)=>ReactNode}) {
   const [setting,setSetting]=useState<Setting|null>(null),[offers,setOffers]=useState<Offer[]>([]),
-    [busyCourier,setBusyCourier]=useState(false),[working,setWorking]=useState(false),
+    [busyCourier,setBusyCourier]=useState(false),[offersLoaded,setOffersLoaded]=useState(false),[working,setWorking]=useState(false),
     [message,setMessage]=useState(""),[failed,setFailed]=useState(false),
     [pending,setPending]=useState<string|null>(null),[confirmed,setConfirmed]=useState<{ref:string;status:string}|null>(null);
   const pendingKey="sharefast-pending-claim:"+accountId;
@@ -40,8 +40,8 @@ export default function FreelanceDispatchPanel({accountId,role,renderCourier}:{a
       if(loading)return;loading=true;
       try{const r=await apiFetch("/api/wasl/freelance/offers",{signal:c.signal,cache:"no-store"});const j=await r.json();
         if(!r.ok || !j.ok)throw Error(messages[j.error]||"تعذر تحديث العروض؛ لا تعتمد على قائمة قديمة.");
-        if(!c.signal.aborted){setOffers(j.offers);setBusyCourier(j.busy);setFailed(false);}}
-      catch(e){if(!c.signal.aborted){setOffers([]);setFailed(true);setMessage(e instanceof Error?e.message:"تعذر التحديث.");}}
+        if(!c.signal.aborted){setOffers(j.offers);setBusyCourier(j.busy);setOffersLoaded(true);setFailed(false);}}
+      catch(e){if(!c.signal.aborted){setOffers([]);setOffersLoaded(false);setFailed(true);setMessage(e instanceof Error?e.message:"تعذر التحديث.");}}
       finally{loading=false;}
     };
     void refresh();const timer=setInterval(()=>void refresh(),15000);
@@ -55,7 +55,7 @@ export default function FreelanceDispatchPanel({accountId,role,renderCourier}:{a
       body:JSON.stringify({enabled:next??!setting.enabled,expectedRevision:setting.revision})});const j=await r.json();
       if(!r.ok || !j.ok){if(r.status===409){const current=await apiFetch("/api/wasl/freelance/settings",{cache:"no-store"});const data=await current.json();if(current.ok && data.ok)setSetting(data.setting);}
         throw Error(messages[j.error]||"لم نتأكد من حفظ الإعداد؛ أعد تحميله قبل التغيير.");}
-      setSetting(j.setting);setOffers([]);setMessage(j.setting.enabled?"تم تفعيل استقبال عروض الشبكة.":"تم إيقاف استقبال عروض الشبكة؛ المهام المقبولة لم تتغير.");
+      setSetting(j.setting);setOffers([]);setOffersLoaded(false);setMessage(j.setting.enabled?"تم تفعيل استقبال عروض الشبكة.":"تم إيقاف استقبال عروض الشبكة؛ المهام المقبولة لم تتغير.");
     }catch(e){setMessage(e instanceof Error?e.message:"تعذر حفظ الإعداد.");}finally{setWorking(false);}
   }
   async function claim(ref:string) {
@@ -75,6 +75,8 @@ export default function FreelanceDispatchPanel({accountId,role,renderCourier}:{a
   if(role==="courier" && renderCourier) {
     const content=<section aria-label="عروض شبكة المناديب" style={{display:"grid",gap:12,marginBottom:16}}>
       {message && <p role="status" style={{fontSize:13,lineHeight:1.8}}>{message}</p>}
+      {setting?.enabled && !failed && busyCourier && !confirmed && <p role="status">الخادم مسجل عليك رحلة لم تنتهِ؛ لا يعرض رحلة جديدة حتى تتحدث حالتها.</p>}
+      {setting?.enabled && offersLoaded && !failed && !busyCourier && !shown.length && !pending && !confirmed && <p role="status">لا توجد رحلات مؤهلة في نطاق حسابك حاليًا.</p>}
       {pending && <div className="bigcard"><p>نتيجة قبول {pending} لم تُحسم. تحقق من نفس الطلب قبل أي قبول آخر.</p>
         <button className="btn btn-p" type="button" disabled={working} onClick={()=>void claim(pending)}>إعادة التحقق من نفس الطلب</button></div>}
       {confirmed && <div className="bigcard"><p>مرجع الطلب: {confirmed.ref} — الحالة المسجلة: {confirmed.status}</p>

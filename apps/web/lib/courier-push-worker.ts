@@ -4,6 +4,7 @@ import { db } from "@el7bboB/db";
 import { ensureCourierDevices } from "./courier-device";
 import { ensureFreelanceDispatch, freelanceOffers } from "./freelance-dispatch";
 import { FcmError, createFcmSender, parseFcmConfig } from "./fcm-sender";
+import { runReadyPushCycle } from "./courier-ready-push";
 import type { Principal } from "./wasl-auth";
 const rows=<T>(result:unknown):T[]=>Array.isArray(result)?result as T[]:(result as {rows:T[]}).rows;
 // Only fixed labels are logged: never include exceptions, FCM responses, tokens or account data.
@@ -105,6 +106,6 @@ export function startCourierPushWorker(){
  let config;
  try{config=parseFcmConfig(process.env.FIREBASE_SERVICE_ACCOUNT_JSON)}catch{warn("configuration");return}
  const sender=createFcmSender(config);
- const tick=async()=>{if(running)return;running=true;try{await runDatabasePushCycle(sender)}catch{warn("worker")}finally{running=false}};
+ const tick=async()=>{if(running)return;running=true;try{try{await runDatabasePushCycle(sender)}catch{warn("worker")} try{await runReadyPushCycle(sender)}catch{warn("worker")}}finally{running=false}};
  void tick();const timer=setInterval(()=>void tick(),15000);timer.unref();
 }

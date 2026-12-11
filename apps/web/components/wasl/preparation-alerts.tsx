@@ -47,7 +47,7 @@ export default function PreparationAlerts({ accountId, render }: { accountId: st
   const content=!orders.length && !failed?null:<section aria-label="جاهزية طلبات المطعم" className="bigcard" style={{marginBottom:16}}>
     <h2>تجهيز الطلبات</h2>
     {permission==="default" && <button className="btn btn-o" type="button" onClick={enable}>تفعيل تنبيهات الجاهزية</button>}
-    <p style={{fontSize:12}}>وقت التجهيز تقريبي؛ الجاهزية يؤكدها المطبخ. التنبيهات أثناء فتح التطبيق.</p>
+    <p style={{fontSize:12}}>وقت التجهيز تقريبي؛ الجاهزية يؤكدها المطبخ. إشعارات الموبايل تعتمد على اتصال الجهاز.</p>
     {failed && <p role="alert">تعذر تحديث الجاهزية؛ الحالة الحالية غير مؤكدة. ستتم إعادة المحاولة.</p>}
     <ul aria-live="polite">{orders.map(order=>{
       const remaining=order.preparation?.estimatedReadyAt && now !== null?Math.ceil((Date.parse(order.preparation.estimatedReadyAt)-now)/60000):null;
