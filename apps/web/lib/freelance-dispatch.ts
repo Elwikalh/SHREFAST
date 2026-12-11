@@ -1,3 +1,4 @@
+import { bridgePreparationEstimate, type BridgePreparation } from "./preparation-estimate";
 import { sql } from "drizzle-orm";
 import { db } from "@el7bboB/db";
 import type { Principal } from "./wasl-auth";
@@ -130,15 +131,21 @@ export async function freelanceOffers(user: Principal) {
   if(busy.length) return {available:true,busy:true,offers:[]};
   const root=await verifiedOwnedRoot();if(root) await ensureOwnedBranches();
   const rank=root?sql`CASE WHEN ${ownedMerchantSQL(root,sql`o.merchant_ref`)} THEN 1 ELSE 0 END`:sql`0`;
-  const offers=rows<{ref:string;merchant_name:string;merchant_zone:string;dest_zone:string;fee:number;ready_minutes:number|null;created_at:Date|string;priority:number;ready_at:Date|string|null}>(
+  const offers=rows<{ref:string;merchant_name:string;merchant_zone:string;dest_zone:string;fee:number;ready_minutes:number|null;created_at:Date|string;priority:number;ready_at:Date|string|null;bridge_kind:string|null;bridge_preparation:BridgePreparation}>(
     await db.execute(sql`SELECT o.ref,o.merchant_name,o.merchant_zone,o.dest_zone,o.fee,o.ready_minutes,o.created_at,
-      ${rank} AS priority,pe.ready_at FROM wasl_orders o JOIN wasl_entities e ON e.ref=o.merchant_ref
+      ${rank} AS priority,pe.ready_at,bl.request_kind AS bridge_kind,bl.preparation AS bridge_preparation FROM wasl_orders o JOIN wasl_entities e ON e.ref=o.merchant_ref
+      LEFT JOIN sharefast_el7bbob_links bl ON bl.order_ref=o.ref AND bl.cancel_requested=false
       LEFT JOIN sharefast_preparation_events pe ON pe.order_ref=o.ref WHERE ${unassigned} AND (${consent})
       AND e.zone=${account.zone} AND e.governorate=${account.governorate} AND o.merchant_zone=e.zone
       ORDER BY priority DESC,o.created_at ASC,o.id ASC LIMIT 30`));
-  return {available:true,busy:false,offers:offers.map(o=>({ref:o.ref,merchantName:o.merchant_name,pickupZone:o.merchant_zone,
-    destinationZone:o.dest_zone,feeEGP:o.fee,readyMinutes:o.ready_minutes,createdAt:new Date(o.created_at).toISOString(),
-    restaurantPriority:o.priority===1,readyAt:o.ready_at?new Date(o.ready_at).toISOString():null}))};
+  return {available:true,busy:false,offers:offers.map(o=>{
+    const estimate=bridgePreparationEstimate(o.bridge_kind,o.bridge_preparation);
+    return {ref:o.ref,merchantName:o.merchant_name,pickupZone:o.merchant_zone,
+      destinationZone:o.dest_zone,feeEGP:o.fee,readyMinutes:o.ready_minutes ?? estimate.suppliedMinutes,
+      defaultPreparationRange:estimate.defaultRange,preparationNeedsReview:estimate.needsReview,
+      createdAt:new Date(o.created_at).toISOString(),restaurantPriority:o.priority===1,
+      readyAt:o.ready_at?new Date(o.ready_at).toISOString():null};
+  })};
 }
 export async function claimFreelanceOffer(user: Principal,value: unknown) {
   const orderRef=parseDispatchClaim(value);await ensureFreelanceDispatch();

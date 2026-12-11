@@ -94,3 +94,17 @@ test("preparation information stays inside the courier app; expired ETA is not r
  await expect(ready.locator("xpath=ancestor::div[contains(@class,'app-body')]" )).toHaveCount(1);
  await expect(ready).not.toHaveClass(/portal-review-notice/);await expect(ready).not.toContainText("جاهز للاستلام");
 });
+test("El7bbob food fallback shows a 10–15 minute preparation estimate, not readiness",async({page})=>{
+ await mock(page); await page.route("**/api/wasl/freelance/offers",route=>route.fulfill({contentType:"application/json",body:JSON.stringify({ok:true,available:true,busy:false,offers:[{...offer,readyMinutes:null,defaultPreparationRange:true,readyAt:null}]})}));
+ await page.goto("/wasl"); await expect(panel(page)).toContainText("١٠–١٥ دقيقة");
+ await expect(panel(page)).toContainText("الجاهزية يؤكدها المطبخ"); await expect(panel(page)).not.toContainText("المطبخ أعلن أن الطلب جاهز للاستلام");
+});
+test("actual kitchen readiness takes priority over the usual estimate",async({page})=>{
+ await mock(page); await page.route("**/api/wasl/freelance/offers",route=>route.fulfill({contentType:"application/json",body:JSON.stringify({ok:true,available:true,busy:false,offers:[{...offer,readyMinutes:null,defaultPreparationRange:true,readyAt:new Date().toISOString()}]})}));
+ await page.goto("/wasl"); await expect(panel(page)).toContainText("المطبخ أعلن أن الطلب جاهز للاستلام"); await expect(panel(page)).not.toContainText("١٠–١٥ دقيقة");
+});
+test("assigned El7bbob food order shows the range without claiming ready",async({page})=>{
+ await mock(page); await page.route("**/api/wasl/preparation",route=>route.fulfill({contentType:"application/json",body:JSON.stringify({ok:true,orders:[{ref:"SX-100",requestKind:"food",eventId:null,readyAt:null,preparation:null}]})}));
+ await page.goto("/wasl");const ready=page.getByRole("region",{name:"جاهزية طلبات المطعم"});
+ await expect(ready).toContainText("١٠–١٥ دقيقة"); await expect(ready).not.toContainText("جاهز للاستلام");
+});

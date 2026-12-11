@@ -13,7 +13,7 @@ export async function GET(request: Request) {
     await ensureBridgeTables();
     const authorized = (await scopedOrders(user)).filter(o=>!["canceled","delivered","refused","no_answer"].includes(o.status)).map(o=>o.ref);
     if (!authorized.length) return reply({ok:true,enabled:true,orders:[]});
-    const result = await db.execute(sql`SELECT l.order_ref AS ref,l.preparation,e.id::text AS "eventId",e.ready_at::text AS "readyAt" FROM sharefast_el7bbob_links l LEFT JOIN sharefast_preparation_events e ON e.external_order_id=l.external_order_id WHERE NOT l.cancel_requested AND l.order_ref IN (SELECT jsonb_array_elements_text(${JSON.stringify(authorized)}::jsonb))`);
+    const result = await db.execute(sql`SELECT l.order_ref AS ref,l.preparation,l.request_kind AS "requestKind",e.id::text AS "eventId",e.ready_at::text AS "readyAt" FROM sharefast_el7bbob_links l LEFT JOIN sharefast_preparation_events e ON e.external_order_id=l.external_order_id WHERE NOT l.cancel_requested AND l.order_ref IN (SELECT jsonb_array_elements_text(${JSON.stringify(authorized)}::jsonb))`);
     const orders=Array.isArray(result)?result:(result as {rows:unknown[]}).rows;
     return reply({ok:true,enabled:true,orders});
   } catch { return reply({ok:false,error:"storage_unavailable"},503); }
