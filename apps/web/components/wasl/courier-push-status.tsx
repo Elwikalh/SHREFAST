@@ -13,7 +13,7 @@ export default function CourierPushStatus() {
  }
  return <section className="bigcard" aria-label="فحص اتصال الإشعارات">
   <b>فحص اتصال الإشعارات</b>
-  <p>افحص ربط إشعارات الدخول الحالي بالخادم بدون إرسال طلب أو كشف بيانات الجهاز.</p>
+  <p>افحص ربط إشعارات الدخول الحالي بالخادم بدون إرسال إشعار أو كشف بيانات الجهاز.</p>
   <button type="button" className="btn btn-o" onClick={check} disabled={loading}>{loading?"جارٍ الفحص...":"فحص الآن"}</button>
   {error && <p role="alert">تعذر الفحص، حاول مرة أخرى.</p>}
   {status && <div role="status">

@@ -45,7 +45,12 @@ export function createFcmSender(config:FcmConfig, options:{fetch?:Fetch;now?:()=
   let response:Response;
   try {response=await fetcher(`https://fcm.googleapis.com/v1/projects/${config.projectId}/messages:send`,{
     method:"POST",headers:{"Content-Type":"application/json",Authorization:`Bearer ${access}`},
-    body:JSON.stringify({message:{token,android:{priority:"high",ttl:"60s"},data:{kind:"courier_offer"}}}),
+    // Notification + data lets FCM/Android display a generic alert while the app is backgrounded;
+    // the existing native service handles the same data when the app is in the foreground.
+    body:JSON.stringify({message:{token,
+      notification:{title:"طلب توصيل جديد",body:"افتح شير فاست لمعرفة التفاصيل."},
+      android:{priority:"high",ttl:"60s",notification:{channel_id:"courier_offers",icon:"ic_notification",notification_priority:"PRIORITY_HIGH",default_sound:true,default_vibrate_timings:true}},
+      data:{kind:"courier_offer"}}}),
     signal:AbortSignal.timeout(10000)
   })}catch{throw new FcmError("fcm_failed")}
   if(response.ok)return;
