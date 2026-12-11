@@ -15,7 +15,7 @@ function warn(code:"configuration"|"eligibility"|"claim"|"send"|"worker"){
  lastWarning.set(code,now);
  console.warn(`[courier-push] ${code}; will retry when possible`);
 }
-type Candidate={token:string;user:Principal;notificationVersion?:1|2};
+type Candidate={token:string;user:Principal;notificationVersion?:1|2|3};
 type Operations={
  list:()=>Promise<Candidate[]>;
  offers:(user:Principal)=>Promise<{offers:{ref:string}[]}>;
@@ -23,7 +23,7 @@ type Operations={
  sent:(token:string,ref:string,lease:string)=>Promise<void>;
  retry:(token:string,ref:string,lease:string)=>Promise<void>;
  unregister:(token:string)=>Promise<void>;
- send:(token:string,kind?:"offer",notificationVersion?:1|2)=>Promise<void>;
+ send:(token:string,kind?:"offer",notificationVersion?:1|2|3)=>Promise<void>;
 };
 /** One bounded cycle: all eligibility stays in freelanceOffers, and pushes contain no order details. */
 export async function runPushCycle(ops:Operations){
@@ -35,7 +35,7 @@ export async function runPushCycle(ops:Operations){
    const lease=randomUUID();let claimed=false;
    try{claimed=await ops.claim(candidate.token,offer.ref,lease,candidate.user.id)}catch{warn("claim");break}
    if(!claimed)continue;
-   try{if(candidate.notificationVersion===2) await ops.send(candidate.token,"offer",2); else await ops.send(candidate.token);await ops.sent(candidate.token,offer.ref,lease)}
+   try{if(candidate.notificationVersion===2 || candidate.notificationVersion===3) await ops.send(candidate.token,"offer",candidate.notificationVersion); else await ops.send(candidate.token);await ops.sent(candidate.token,offer.ref,lease)}
    catch(error){
     if(error instanceof FcmError && error.code==="fcm_unregistered")await ops.unregister(candidate.token).catch(()=>{});
     else {warn("send");await ops.retry(candidate.token,offer.ref,lease).catch(()=>{});}
@@ -81,7 +81,7 @@ async function updateDelivery(token:string,ref:string,lease:string,success:boole
 }
 let candidateCursor="";
 async function listCandidates():Promise<Candidate[]>{
- type Record={token:string;id:string;ref:string;name:string;phone:string;zone:string;governorate:string;address:string;notificationVersion:1|2};
+ type Record={token:string;id:string;ref:string;name:string;phone:string;zone:string;governorate:string;address:string;notificationVersion:1|2|3};
  const result=await db.execute(sql`SELECT d.device_token AS token,d.notification_version AS "notificationVersion",a.id,c.ref,c.name,c.phone,c.zone,c.governorate,c.address
   FROM sharefast_courier_devices d JOIN wasl_sessions s ON s.token_hash=d.session_hash AND s.account_id=d.account_id
   JOIN wasl_accounts a ON a.id=d.account_id JOIN wasl_courier_accounts c ON c.ref=a.courier_ref
@@ -94,7 +94,7 @@ async function listCandidates():Promise<Candidate[]>{
  return page.map(r=>({token:r.token,notificationVersion:r.notificationVersion,user:{id:r.id,role:"courier",ref:r.ref,name:r.name,phone:r.phone,
   zone:r.zone,governorate:r.governorate,address:r.address,status:"active",phoneVerified:false}}));
 }
-export async function runDatabasePushCycle(sender:{send:(token:string,kind?:"offer",notificationVersion?:1|2)=>Promise<void>}){
+export async function runDatabasePushCycle(sender:{send:(token:string,kind?:"offer",notificationVersion?:1|2|3)=>Promise<void>}){
  await ensurePushDeliveries();
  await runPushCycle({list:listCandidates,offers:freelanceOffers,claim:claimPushDelivery,
   sent:(t,r,l)=>updateDelivery(t,r,l,true),retry:(t,r,l)=>updateDelivery(t,r,l,false),

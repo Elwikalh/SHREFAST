@@ -49,3 +49,11 @@ it("targets the ringtone channel only when the updated app registered support",a
  expect(body.message.android.notification).not.toHaveProperty("default_sound");
  expect(body.message.data.kind).toBe("courier_ready");
 });
+
+it("uses the system ringtone channel only for the newest Android version",async()=>{
+ const fetcher=vi.fn().mockResolvedValueOnce(Response.json({access_token:"mock",expires_in:3600})).mockResolvedValueOnce(Response.json({name:"ok"}));
+ await createFcmSender(config,{fetch:fetcher as typeof fetch}).send("device","offer",3);
+ const body=JSON.parse((fetcher.mock.calls[1]![1] as RequestInit).body as string);
+ expect(body.message.android.notification).toMatchObject({channel_id:"courier_alerts_v3",default_sound:true});
+ expect(body.message.android.notification).not.toHaveProperty("sound");
+});

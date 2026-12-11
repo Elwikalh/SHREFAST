@@ -29,3 +29,8 @@ it("selects ringtone capability only for the new app",async()=>{
  const o=setup();o.list.mockResolvedValue([{token:"new-device",user,notificationVersion:2}]);
  await runPushCycle(o);expect(o.send).toHaveBeenCalledWith("new-device","offer",2);
 });
+
+it("routes the system ringtone protocol without changing the legacy path",async()=>{
+ const o=setup();o.list.mockResolvedValue([{token:"v3-device",user,notificationVersion:3}]);
+ await runPushCycle(o);expect(o.send).toHaveBeenCalledWith("v3-device","offer",3);
+});

@@ -22,17 +22,17 @@ export function parseDeviceToken(value: unknown): string {
  if(Object.keys(object).join(",")!=="token" || typeof object.token!=="string" || !/^[A-Za-z0-9_:\-]{32,4096}$/.test(object.token)) throw new Error("invalid_device");
  return object.token;
 }
-export function parseDeviceRegistration(value: unknown): {token: string; notificationVersion: 1 | 2} {
+export function parseDeviceRegistration(value: unknown): {token: string; notificationVersion: 1 | 2 | 3} {
  if (!value || typeof value !== "object" || Array.isArray(value)) throw new Error("invalid_device");
  const object=value as Record<string,unknown>;
  const keys=Object.keys(object);
  if (keys.some(key=>key!=="token" && key!=="notificationVersion")) throw new Error("invalid_device");
  const token=parseDeviceToken({token:object.token});
  const version=object.notificationVersion===undefined ? 1 : object.notificationVersion;
- if (version!==1 && version!==2) throw new Error("invalid_device");
+ if (version!==1 && version!==2 && version!==3) throw new Error("invalid_device");
  return {token,notificationVersion:version};
 }
-export async function registerCourierDevice(accountId: string, session: string, token: string, notificationVersion: 1 | 2 = 1) {
+export async function registerCourierDevice(accountId: string, session: string, token: string, notificationVersion: 1 | 2 | 3 = 1) {
  await ensureCourierDevices();
  const hash=createHash("sha256").update(session).digest("hex");
  // Associate with a live authenticated courier session; logging out cascades to the device.

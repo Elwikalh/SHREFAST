@@ -4,7 +4,7 @@ import android.app.Notification;
 import android.app.NotificationManager;
 import android.app.PendingIntent;
 import android.content.Intent;
-import android.net.Uri;
+import android.media.RingtoneManager;
 import android.os.Build;
 import com.google.firebase.messaging.FirebaseMessagingService;
 import com.google.firebase.messaging.RemoteMessage;
@@ -23,7 +23,7 @@ public class CourierMessagingService extends FirebaseMessagingService {
    .setContentTitle(ready?"الطلب جاهز للاستلام":"طلب توصيل جديد")
    .setContentText(ready?"افتح شير فاست وراجع رحلتك.":"افتح شير فاست لمعرفة التفاصيل.")
    .setContentIntent(open).setAutoCancel(true).setPriority(Notification.PRIORITY_HIGH);
-  if (Build.VERSION.SDK_INT<26) builder.setSound(Uri.parse("android.resource://"+getPackageName()+"/raw/courier_ring")).setDefaults(Notification.DEFAULT_VIBRATE);
+  if (Build.VERSION.SDK_INT<26) builder.setSound(RingtoneManager.getDefaultUri(RingtoneManager.TYPE_RINGTONE)).setDefaults(Notification.DEFAULT_VIBRATE);
   try { manager.notify(ready?2:1,builder.build()); } catch (SecurityException ignored) {}
  }
 }

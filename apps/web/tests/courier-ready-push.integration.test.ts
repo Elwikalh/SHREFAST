@@ -71,3 +71,8 @@ it("uses the ringtone channel only for a registered updated app",async()=>{
  await db.exec("UPDATE sharefast_courier_devices SET notification_version=2 WHERE device_token='device-a'");
  const send=vi.fn();await runReadyPushCycle({send});expect(send).toHaveBeenCalledWith('device-a','ready',2);
 });
+
+it("uses the device-ringtone protocol for ready events on updated apps",async()=>{
+ await db.exec("UPDATE sharefast_courier_devices SET notification_version=3 WHERE device_token='device-a'");
+ const send=vi.fn();await runReadyPushCycle({send});expect(send).toHaveBeenCalledWith('device-a','ready',3);
+});

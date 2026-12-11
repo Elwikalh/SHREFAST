@@ -26,7 +26,7 @@ final class DeviceRegistration {
     connection.setRequestMethod("POST");connection.setDoOutput(true);
     connection.setRequestProperty("Content-Type","application/json");connection.setRequestProperty("Origin",ORIGIN);
     connection.setRequestProperty("Cookie",cookies);
-    byte[] bytes=new JSONObject().put("token",token).put("notificationVersion",2).toString().getBytes(StandardCharsets.UTF_8);
+    byte[] bytes=new JSONObject().put("token",token).put("notificationVersion",3).toString().getBytes(StandardCharsets.UTF_8);
     try(java.io.OutputStream out=connection.getOutputStream()){out.write(bytes);}
     connection.getResponseCode();
    } catch(Exception ignored) {
