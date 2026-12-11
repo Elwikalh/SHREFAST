@@ -39,6 +39,13 @@ it("links real eligible-order logic to a single generic device push",async()=>{
  expect(await readCourierPushStatus("courier",session)).toEqual({registered:true,latest:"sent",latestAt:expect.any(String)});
  const recorded=await db.query("SELECT state,order_ref FROM sharefast_push_deliveries");expect(recorded.rows).toEqual([{state:'sent',order_ref:'SX-10'}]);
 });
+it("sends actual non-customer offer fields for v4 without exposing customer data",async()=>{
+ await db.exec("DELETE FROM sharefast_push_deliveries;UPDATE sharefast_courier_devices SET notification_version=4");
+ const send=vi.fn().mockResolvedValue(undefined),sendActionable=vi.fn().mockResolvedValue(undefined);
+ await runDatabasePushCycle({send,sendActionable});expect(send).not.toHaveBeenCalled();expect(sendActionable).toHaveBeenCalledOnce();
+ const payload=sendActionable.mock.calls[0]![1];expect(payload).toMatchObject({account:"courier",ref:"SX-10",merchant:"مطعم",pickup:"zone",destination:"zone",fee:"20"});
+ expect(JSON.stringify(payload)).not.toMatch(/private|customer|phone|address/);
+});
 it("does not notify after logout even when an eligible order remains",async()=>{
  await db.exec("DELETE FROM wasl_sessions; DELETE FROM sharefast_push_deliveries");
  const send=vi.fn();await runDatabasePushCycle({send});expect(send).not.toHaveBeenCalled();

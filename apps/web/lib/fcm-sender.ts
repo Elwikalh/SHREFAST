@@ -40,18 +40,11 @@ export function createFcmSender(config:FcmConfig, options:{fetch?:Fetch;now?:()=
   })();
   try{return await pending}finally{pending=null}
  }
- async function send(token:string, kind:"offer"|"ready"="offer", notificationVersion:1|2=1) {
-  const access=await authorize();
-  let response:Response;
+ async function transmit(message:Record<string,unknown>) {
+  const access=await authorize();let response:Response;
   try {response=await fetcher(`https://fcm.googleapis.com/v1/projects/${config.projectId}/messages:send`,{
     method:"POST",headers:{"Content-Type":"application/json",Authorization:`Bearer ${access}`},
-    // Notification + data lets FCM/Android display a generic alert while the app is backgrounded;
-    // the existing native service handles the same data when the app is in the foreground.
-    body:JSON.stringify({message:{token,
-      notification:kind==="ready" ? {title:"الطلب جاهز للاستلام",body:"افتح شير فاست وراجع رحلتك."} : {title:"طلب توصيل جديد",body:"افتح شير فاست لمعرفة التفاصيل."},
-      android:{priority:"high",ttl:"60s",notification:{channel_id:notificationVersion===2?"courier_alerts_v2":"courier_offers",icon:"ic_notification",notification_priority:"PRIORITY_HIGH",...(notificationVersion===2?{sound:"courier_ring"}:{default_sound:true}),default_vibrate_timings:true}},
-      data:{kind:kind==="ready"?"courier_ready":"courier_offer"}}}),
-    signal:AbortSignal.timeout(10000)
+    body:JSON.stringify({message}),signal:AbortSignal.timeout(10000)
   })}catch{throw new FcmError("fcm_failed")}
   if(response.ok)return;
   if(response.status===401)cached=null;
@@ -62,5 +55,20 @@ export function createFcmSender(config:FcmConfig, options:{fetch?:Fetch;now?:()=
   }
   throw new FcmError("fcm_failed");
  }
- return {send};
+ async function send(token:string, kind:"offer"|"ready"="offer", notificationVersion:1|2|3=1) {
+  return transmit({token,
+   notification:kind==="ready" ? {title:"الطلب جاهز للاستلام",body:"افتح شير فاست وراجع رحلتك."} : {title:"طلب توصيل جديد",body:"افتح شير فاست لمعرفة التفاصيل."},
+   android:{priority:"high",ttl:"60s",notification:{channel_id:notificationVersion===3?"courier_alerts_v3":notificationVersion===2?"courier_alerts_v2":"courier_offers",icon:"ic_notification",notification_priority:"PRIORITY_HIGH",...(notificationVersion===2?{sound:"courier_ring"}:{default_sound:true}),default_vibrate_timings:true}},
+   data:{kind:kind==="ready"?"courier_ready":"courier_offer"}});
+ }
+ type OfferPayload={ack:string;account:string;ref:string;merchant:string;pickup:string;destination:string;fee:string};
+ async function sendActionable(token:string,offer:OfferPayload){
+  return transmit({token,android:{priority:"high",ttl:"60s"},data:{protocol:"actionable-v1",ack:offer.ack,account:offer.account,ref:offer.ref,merchant:offer.merchant,pickup:offer.pickup,destination:offer.destination,fee:offer.fee}});
+ }
+ async function sendOfferFallback(token:string,ack:string){
+  return transmit({token,notification:{title:"طلب توصيل جديد",body:"افتح شير فاست لمعرفة التفاصيل."},
+   android:{priority:"high",ttl:"60s",notification:{tag:"offer-"+ack,channel_id:"courier_alerts_v3",icon:"ic_notification",notification_priority:"PRIORITY_HIGH",default_sound:true,default_vibrate_timings:true}},
+   data:{kind:"courier_offer",tag:"offer-"+ack}});
+ }
+ return {send,sendActionable,sendOfferFallback};
 }

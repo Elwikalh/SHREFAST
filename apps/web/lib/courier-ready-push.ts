@@ -44,7 +44,7 @@ async function update(token:string,eventId:string,lease:string,success:boolean) 
   WHERE device_token=${token} AND event_id=${eventId}::bigint AND lease_id=${lease}::uuid`);
 }
 /** Bounded, deduplicated, privacy-preserving ready notifications; no customer or order data in payloads. */
-export async function runReadyPushCycle(sender:{send:(token:string,kind:'ready',notificationVersion?:1|2)=>Promise<void>}) {
+export async function runReadyPushCycle(sender:{send:(token:string,kind:'ready',notificationVersion?:1|2|3)=>Promise<void>}) {
  if(process.env.SHAREFAST_EL7BBOB_ENABLED!=="true")return;
  await ensureReadyPushDeliveries();
  const result=await db.execute(sql`SELECT d.device_token AS token,d.notification_version AS "notificationVersion",d.account_id AS "accountId",e.id::text AS "eventId"
@@ -57,10 +57,10 @@ export async function runReadyPushCycle(sender:{send:(token:string,kind:'ready',
   WHERE ${readyEligible} AND (p.state IS NULL OR (p.state<>'sent' AND (p.lease_until IS NULL OR p.lease_until<now())
     AND (p.next_attempt IS NULL OR p.next_attempt<=now())))
   ORDER BY e.ready_at ASC,d.device_token ASC LIMIT 100`);
- for(const candidate of rows<{token:string;accountId:string;eventId:string;notificationVersion:1|2}>(result)) {
+ for(const candidate of rows<{token:string;accountId:string;eventId:string;notificationVersion:1|2|3|4}>(result)) {
   const lease=randomUUID();
   if(!await claimReadyPush(candidate.token,candidate.eventId,candidate.accountId,lease))continue;
-  try {if(candidate.notificationVersion===2) await sender.send(candidate.token,'ready',2); else await sender.send(candidate.token,'ready');await update(candidate.token,candidate.eventId,lease,true)}
+  try {if(candidate.notificationVersion===2 || candidate.notificationVersion===3 || candidate.notificationVersion===4) await sender.send(candidate.token,'ready',candidate.notificationVersion===4?3:candidate.notificationVersion); else await sender.send(candidate.token,'ready');await update(candidate.token,candidate.eventId,lease,true)}
   catch(error) {
    if(error instanceof FcmError && error.code==='fcm_unregistered')
     await db.execute(sql`DELETE FROM sharefast_courier_devices WHERE device_token=${candidate.token}`);
