@@ -31,7 +31,7 @@ export default function OwnedPolicyBanner({
   }, [accountId]);
   if (state.error)
     return (
-      <p role="status">
+      <p className="policy-status" role="status">
         تعذر التحقق من سياسة الاشتراك الآن؛ لا تعتبر الرسوم صفرًا أو الاشتراك
         مدفوعًا.
       </p>
