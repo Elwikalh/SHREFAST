@@ -40,3 +40,12 @@ it("sends a distinct generic kitchen-ready message without customer or order inf
  expect(body.message.data).toEqual({kind:"courier_ready"});expect(body.message.android.priority).toBe("high");
  expect(JSON.stringify(body)).not.toMatch(/customer|phone|address|order_ref/);
 });
+
+it("targets the ringtone channel only when the updated app registered support",async()=>{
+ const fetcher=vi.fn().mockResolvedValueOnce(Response.json({access_token:"mock",expires_in:3600})).mockResolvedValueOnce(Response.json({name:"ok"}));
+ await createFcmSender(config,{fetch:fetcher as typeof fetch}).send("device","ready",2);
+ const body=JSON.parse((fetcher.mock.calls[1]![1] as RequestInit).body as string);
+ expect(body.message.android.notification).toMatchObject({channel_id:"courier_alerts_v2",sound:"courier_ring"});
+ expect(body.message.android.notification).not.toHaveProperty("default_sound");
+ expect(body.message.data.kind).toBe("courier_ready");
+});

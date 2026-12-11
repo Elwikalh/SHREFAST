@@ -35,3 +35,10 @@ it("refuses to bind a suspended courier or expired session",async()=>{
  await db.exec("UPDATE wasl_courier_accounts SET status='active'; UPDATE wasl_sessions SET expires_at=now()-interval '1 day'");
  await expect(registerCourierDevice("courier",session,token)).rejects.toThrow("session_expired");
 });
+it("registers ringtone support and safely reverts for an older installed version",async()=>{
+ await db.exec("UPDATE wasl_sessions SET expires_at=now()+interval '1 day'");
+ await registerCourierDevice("courier",session,token,2);
+ expect((await db.query("SELECT notification_version FROM sharefast_courier_devices WHERE device_token=$1",[token])).rows).toEqual([{notification_version:2}]);
+ await registerCourierDevice("courier",session,token);
+ expect((await db.query("SELECT notification_version FROM sharefast_courier_devices WHERE device_token=$1",[token])).rows).toEqual([{notification_version:1}]);
+});

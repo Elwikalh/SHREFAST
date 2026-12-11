@@ -14,7 +14,7 @@ beforeAll(async()=>{
  await db.exec(`CREATE TABLE wasl_accounts(id text PRIMARY KEY,role text,status text,courier_ref text);
  CREATE TABLE wasl_courier_accounts(ref text PRIMARY KEY,name text,phone text,zone text,governorate text,address text,status text);
  CREATE TABLE wasl_sessions(token_hash text PRIMARY KEY,account_id text,expires_at timestamptz);
- CREATE TABLE sharefast_courier_devices(device_token text PRIMARY KEY,session_hash text,account_id text,updated_at timestamptz DEFAULT now());
+ CREATE TABLE sharefast_courier_devices(device_token text PRIMARY KEY,session_hash text,account_id text,updated_at timestamptz DEFAULT now(),notification_version integer NOT NULL DEFAULT 1);
  CREATE TABLE sharefast_freelance_availability(account_id text,courier_ref text,available boolean);
  CREATE TABLE wasl_orders(ref text PRIMARY KEY,status text DEFAULT 'searching',courier_ref text,courier text,company_ref text);
  INSERT INTO wasl_accounts VALUES('courier','courier','active','CRX-1');

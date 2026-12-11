@@ -21,6 +21,7 @@ public class MainActivity extends Activity {
  private final Runnable registrationTick=new Runnable() { public void run() { DeviceRegistration.refresh(); handler.postDelayed(this,30000); } };
  @Override public void onCreate(Bundle state) {
   super.onCreate(state);
+  CourierNotifications.ensureChannel(this);
   if (Build.VERSION.SDK_INT >= 33 && checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) requestPermissions(new String[]{Manifest.permission.POST_NOTIFICATIONS}, 100);
   web = new WebView(this);
   web.getSettings().setJavaScriptEnabled(true);

@@ -24,3 +24,9 @@ it("binds a token to the authenticated session, without returning it",async()=>{
 it("never leaks token or server errors",async()=>{
  mocks.register.mockRejectedValueOnce(Error(device));const r=await POST(request({token:device}));expect(r.status).toBe(503);expect(await r.text()).not.toContain(device);
 });
+
+it("registers the updated notification capability and rejects unrecognised versions",async()=>{
+ const response=await POST(request({token:device,notificationVersion:2}));
+ expect(response.status).toBe(200);expect(mocks.register).toHaveBeenCalledWith("server-id","a".repeat(64),device,2);
+ for(const version of [0,3,"2",null]) expect((await POST(request({token:device,notificationVersion:version}))).status).toBe(400);
+});
