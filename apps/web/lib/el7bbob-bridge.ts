@@ -1,7 +1,7 @@
 import {ensureQuoteTable,claimBridgeQuote,QuoteError} from "./el7bbob-quotes";
 import { sql } from "drizzle-orm";
 import { db } from "@el7bboB/db";
-import { ensureTables, ensureClientInviteTables } from "./wasl-store";
+import { ensureTables, ensureClientInviteTables, ensureCourierTables } from "./wasl-store";
 import {
   payloadHash,
   type DeliveryEnvelope,
@@ -151,12 +151,18 @@ export async function readBridgeOrder(
   scope?:StandaloneScope,
 ) {
   await ensureBridgeTables();
-  const order = rows<Stored>(
-    await db.execute(sql`SELECT o.ref,o.status,o.courier FROM sharefast_el7bbob_links l
-    JOIN wasl_orders o ON o.ref=l.order_ref WHERE l.external_order_id=${externalOrderId}::uuid AND o.merchant_ref=${merchantRef} AND l.request_kind=${scope?.requestKind || "food"} AND (${scope?.branchCode ?? null}::text IS NULL OR l.branch_code=${scope?.branchCode ?? null})`),
+  await ensureCourierTables();
+  // Resolve only by the assigned immutable ref, never by a potentially shared name.
+  // This endpoint verifies its merchant signature and binds the link to merchantRef.
+  const order = rows<Stored & { courier_phone: string | null }>(
+    await db.execute(sql`SELECT o.ref,o.status,o.courier,COALESCE(a.phone,c.phone) AS courier_phone
+    FROM sharefast_el7bbob_links l JOIN wasl_orders o ON o.ref=l.order_ref
+    LEFT JOIN wasl_courier_accounts a ON a.ref=o.courier_ref
+    LEFT JOIN wasl_couriers c ON c.ref=o.courier_ref
+    WHERE l.external_order_id=${externalOrderId}::uuid AND o.merchant_ref=${merchantRef} AND l.request_kind=${scope?.requestKind || "food"} AND (${scope?.branchCode ?? null}::text IS NULL OR l.branch_code=${scope?.branchCode ?? null})`),
   )[0];
   if (!order) throw new BridgeError("not_found", 404);
-  return snapshot(externalOrderId, order);
+  return { ...snapshot(externalOrderId, order), courierPhone: order.courier_phone ?? null };
 }
 export async function cancelBridgeOrder(
   externalOrderId: string,
