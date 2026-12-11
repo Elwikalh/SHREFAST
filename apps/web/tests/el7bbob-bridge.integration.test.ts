@@ -15,6 +15,7 @@ vi.mock("@el7bboB/db", () => ({ db: runtime }));
 vi.mock("../lib/wasl-store", () => ({
   ensureTables: async () => {},
   ensureClientInviteTables: async () => {},
+  ensureCourierTables: async () => {},
 }));
 import {
   createBridgeOrder,
@@ -68,13 +69,15 @@ beforeAll(async () => {
   await database.exec(`CREATE SEQUENCE wasl_order_seq;
  CREATE TABLE wasl_entities(ref text primary key,type text,name text,zone text,phone text);
  CREATE TABLE wasl_client_invites(company_ref text,phone text,status text);
- CREATE TABLE wasl_orders(ref text primary key,merchant_name text,merchant_zone text,from_addr text,dest_zone text,to_addr text,fee integer,fee_min integer,fee_max integer,pay text,kind text,customer_phone text,customer_name text,note text,order_total integer,source text,status text,merchant_ref text,company_ref text,courier text);
+ CREATE TABLE wasl_orders(ref text primary key,merchant_name text,merchant_zone text,from_addr text,dest_zone text,to_addr text,fee integer,fee_min integer,fee_max integer,pay text,kind text,customer_phone text,customer_name text,note text,order_total integer,source text,status text,merchant_ref text,company_ref text,courier text,courier_ref text);
+ CREATE TABLE wasl_courier_accounts(ref text primary key,phone text);
+ CREATE TABLE wasl_couriers(ref text primary key,phone text);
  INSERT INTO wasl_entities VALUES('restaurant','merchant','الحبوب','المنصورة','01000000001');`);
   await ensureBridgeTables();
 }, 30000);
 beforeEach(async () => {
   await database.exec(
-    "DELETE FROM sharefast_preparation_events;DELETE FROM sharefast_el7bbob_links;DELETE FROM wasl_orders;DELETE FROM wasl_client_invites;",
+    "DELETE FROM sharefast_preparation_events;DELETE FROM sharefast_el7bbob_links;DELETE FROM wasl_orders;DELETE FROM wasl_client_invites;DELETE FROM wasl_courier_accounts;DELETE FROM wasl_couriers;",
   );
 });
 afterAll(async () => {
@@ -133,6 +136,18 @@ describe("restaurant bridge against embedded PostgreSQL, not production", () => 
     await expect(createBridgeOrder(input, "other")).rejects.toMatchObject({
       code: "binding_conflict",
     });
+  });
+  it("resolves the assigned courier phone by ref and never by a shared name", async () => {
+    await createBridgeOrder(input, "restaurant");
+    await database.exec(`INSERT INTO wasl_courier_accounts VALUES ('acct-1','01011111111'),('acct-2','01022222222');
+      INSERT INTO wasl_couriers VALUES ('legacy-1','01033333333');
+      UPDATE wasl_orders SET courier='Same Name', courier_ref='acct-1'`);
+    expect((await readBridgeOrder(input.externalOrderId, "restaurant")).courierPhone).toBe("01011111111");
+    await database.exec("UPDATE wasl_orders SET courier_ref='legacy-1'");
+    expect((await readBridgeOrder(input.externalOrderId, "restaurant")).courierPhone).toBe("01033333333");
+    await database.exec("UPDATE wasl_orders SET courier_ref=NULL");
+    expect((await readBridgeOrder(input.externalOrderId, "restaurant")).courierPhone).toBeNull();
+    await expect(readBridgeOrder(input.externalOrderId, "other")).rejects.toMatchObject({ code: "not_found" });
   });
   it("requires an accepted company association if configured", async () => {
     await expect(
