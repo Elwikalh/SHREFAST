@@ -5,12 +5,16 @@ import FreelanceDispatchPanel from "./freelance-dispatch-panel";
 import dynamic from "next/dynamic";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useEffect, useState } from "react";
+import { useEffect, useState, useSyncExternalStore } from "react";
 import { AlertCircle, LoaderCircle, LogOut, RotateCcw } from "lucide-react";
 import type { Principal } from "@/lib/wasl-auth";
 import { apiFetch } from "@/lib/wasl-api";
 import QuickRequest from "./quick-request";
 import PreparationAlerts from "./preparation-alerts";
+import { isAndroidWebView } from "@/lib/android-webview";
+const subscribeBrowser = () => () => {};
+const getAndroidWebView = () => isAndroidWebView(navigator.userAgent);
+const getServerAndroidWebView = () => false;
 const Portal = dynamic(() => import("./portal"), {
 	ssr: false,
 	loading: () => (
@@ -22,6 +26,7 @@ const Portal = dynamic(() => import("./portal"), {
 });
 export default function WaslClient({ quickRequest = false }: { quickRequest?: boolean }) {
 	const router = useRouter();
+	const androidWebView = useSyncExternalStore(subscribeBrowser, getAndroidWebView, getServerAndroidWebView);
 	const [user, setUser] = useState<Principal | null>(null),
 		[error, setError] = useState(false),
 		[retry, setRetry] = useState(0);
@@ -101,7 +106,7 @@ export default function WaslClient({ quickRequest = false }: { quickRequest?: bo
 							: "رقم الهاتف غير موثّق"}
 					</small>
 				</span>
-				<Link className="account-install-link" href={`/app?role=${user.role === "admin" ? "merchant" : user.role}`}>تثبيت التطبيق</Link>
+				{!(user.role === "courier" && androidWebView) && <Link className="account-install-link" href={`/app?role=${user.role === "admin" ? "merchant" : user.role}`}>{user.role === "courier" ? "تحميل تطبيق المندوب" : "تثبيت التطبيق"}</Link>}
                 <button onClick={logout}>
 					<LogOut size={16} aria-hidden="true" /> تسجيل الخروج
 				</button>
