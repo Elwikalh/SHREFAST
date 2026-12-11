@@ -2004,7 +2004,7 @@ body { font-size: 16px; line-height: 1.7; letter-spacing: 0; }
 @media (max-width: 760px) {
  .phone-wrap { padding: 0; }
  .phone { width: 100%; border: 0; border-radius: 0; box-shadow: none; }
- .phone .scr { border-radius: 0; height: calc(100dvh - 100px); min-height: 600px; }
+ .phone .scr { border-radius: 0; height: 100dvh; min-height: 0; }
  .app-head { padding: 24px 20px; }
 }
 

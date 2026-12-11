@@ -36,6 +36,8 @@ test("courier has availability on home and logout only in account", async ({ pag
  const courier = { id: "test", ref: "CRX-test", role: "courier", name: "مندوب تجربة", phone: "01000000001", zone: "المنصورة", governorate: "الدقهلية", address: "", status: "active" };
  await page.route("**/api/wasl/**", route => route.fulfill({ contentType: "application/json", body: JSON.stringify({ ok: true, user: courier, account: courier, canWork: true, subRequired: false, online: true, canToggle: true, entities: [], orders: [], offers: [], accounts: [], couriers: [], clients: [], partnerships: [], invites: [], settings: {courier: {enabled: false}, merchant: {enabled: false}, company: {enabled: false}}, stats: {} }) }));
  await page.goto("/wasl");
+ // Next.js dev tools overlay sits over the bottom navigation, unlike production.
+ await page.addStyleTag({content:"nextjs-portal { display: none !important; }"});
  await expect(page.locator(".account-session-bar")).toHaveCount(0);
  await expect(page.getByRole("switch", {name:"متاح للعمل"})).toBeVisible();
  await expect(page.getByRole("button", {name:"خروج من الحساب"})).toHaveCount(0);
@@ -43,3 +45,19 @@ test("courier has availability on home and logout only in account", async ({ pag
  await expect(page.getByRole("button", {name:"خروج من الحساب"})).toBeVisible();
  await expect(page.getByText("العمل مجاني حاليًا")).toHaveCount(0);
 });
+
+for (const height of [560, 800, 980]) {
+ test(`courier navigation reaches bottom of ${height}px mobile viewport`, async ({ page }) => {
+  await page.setViewportSize({width: 360, height});
+  const courier = { id:"test", ref:"CRX-test", role:"courier", name:"مندوب تجربة", phone:"01000000001", zone:"المنصورة", governorate:"الدقهلية", address:"", status:"active" };
+  await page.route("**/api/wasl/**", route => route.fulfill({contentType:"application/json", body:JSON.stringify({ok:true,user:courier,account:courier,canWork:true,subRequired:false,online:true,canToggle:true,entities:[],orders:[],offers:[],accounts:[],couriers:[],clients:[],partnerships:[],invites:[],settings:{courier:{enabled:false},merchant:{enabled:false},company:{enabled:false}},stats:{}})}));
+  await page.goto("/wasl");
+  await page.addStyleTag({content:"nextjs-portal { display: none !important; }"});
+  const bar = page.locator(".app-tabbar");
+  await expect(bar).toBeVisible();
+  const edge = await bar.evaluate(el => ({bottom: el.getBoundingClientRect().bottom, viewport: window.innerHeight}));
+  expect(Math.abs(edge.viewport - edge.bottom)).toBeLessThanOrEqual(2);
+  await page.getByRole("button",{name:"حسابي"}).click();
+  await expect(page.getByRole("button",{name:"خروج من الحساب"})).toBeAttached();
+ });
+}
