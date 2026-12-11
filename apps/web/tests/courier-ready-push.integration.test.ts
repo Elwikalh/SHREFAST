@@ -16,14 +16,14 @@ beforeAll(async()=>{
  CREATE TABLE wasl_courier_accounts(ref text PRIMARY KEY,status text);
  CREATE TABLE wasl_couriers(ref text PRIMARY KEY,account_id text,status text);
  CREATE TABLE wasl_sessions(token_hash text PRIMARY KEY,account_id text,expires_at timestamptz);
- CREATE TABLE sharefast_courier_devices(device_token text PRIMARY KEY,session_hash text,account_id text);
+ CREATE TABLE sharefast_courier_devices(device_token text PRIMARY KEY,session_hash text,account_id text,notification_version integer NOT NULL DEFAULT 1);
  CREATE TABLE wasl_orders(ref text PRIMARY KEY,status text,courier_ref text);
  CREATE TABLE sharefast_el7bbob_links(external_order_id uuid PRIMARY KEY,order_ref text,cancel_requested boolean);
  CREATE TABLE sharefast_preparation_events(id bigint PRIMARY KEY,external_order_id uuid,order_ref text,ready_at timestamptz);
  INSERT INTO wasl_accounts VALUES ('a','courier','active','C1'),('b','courier','active','C2');
  INSERT INTO wasl_courier_accounts VALUES ('C1','active'),('C2','active');
  INSERT INTO wasl_sessions VALUES ('s1','a',now()+interval '1 day'),('s2','b',now()+interval '1 day');
- INSERT INTO sharefast_courier_devices VALUES ('device-a','s1','a'),('device-b','s2','b');
+ INSERT INTO sharefast_courier_devices(device_token,session_hash,account_id) VALUES ('device-a','s1','a'),('device-b','s2','b');
  INSERT INTO wasl_orders VALUES ('O1','accepted','C1');
  INSERT INTO sharefast_el7bbob_links VALUES ('00000000-0000-4000-8000-000000000001','O1',false);
  INSERT INTO sharefast_preparation_events VALUES (1,'00000000-0000-4000-8000-000000000001','O1',now());`);
@@ -60,10 +60,14 @@ it("reports ready-attempt status only to its own authenticated session",async()=
  const {createHash}=await import('node:crypto');const {readCourierPushStatus}=await import('../lib/courier-push-status');
  const session='test-ready-session',hash=createHash('sha256').update(session).digest('hex');
  await db.query("INSERT INTO wasl_sessions VALUES ($1,'a',now()+interval '1 day')",[hash]);
- await db.query("INSERT INTO sharefast_courier_devices VALUES ('device-status',$1,'a')",[hash]);
+ await db.query("INSERT INTO sharefast_courier_devices(device_token,session_hash,account_id) VALUES ('device-status',$1,'a')",[hash]);
  try {
   const send=vi.fn();await runReadyPushCycle({send});
   expect(await readCourierPushStatus('a',session)).toEqual({registered:true,latest:'sent',latestAt:expect.any(String)});
   expect(await readCourierPushStatus('b',session)).toEqual({registered:false,latest:null,latestAt:null});
  } finally {await db.exec("DELETE FROM sharefast_ready_push_deliveries WHERE device_token='device-status'; DELETE FROM sharefast_courier_devices WHERE device_token='device-status';");await db.query("DELETE FROM wasl_sessions WHERE token_hash=$1",[hash])}
+});
+it("uses the ringtone channel only for a registered updated app",async()=>{
+ await db.exec("UPDATE sharefast_courier_devices SET notification_version=2 WHERE device_token='device-a'");
+ const send=vi.fn();await runReadyPushCycle({send});expect(send).toHaveBeenCalledWith('device-a','ready',2);
 });

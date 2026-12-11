@@ -24,3 +24,8 @@ it("continues after eligibility fails for one device",async()=>{
  const o=setup();o.list.mockResolvedValue([{token:"one",user},{token:"two",user}]);o.offers.mockRejectedValueOnce(Error("unavailable"));
  await runPushCycle(o);expect(o.send).toHaveBeenCalledWith("two");expect(o.send).not.toHaveBeenCalledWith("one");
 });
+
+it("selects ringtone capability only for the new app",async()=>{
+ const o=setup();o.list.mockResolvedValue([{token:"new-device",user,notificationVersion:2}]);
+ await runPushCycle(o);expect(o.send).toHaveBeenCalledWith("new-device","offer",2);
+});
