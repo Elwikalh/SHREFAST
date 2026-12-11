@@ -5,7 +5,7 @@ const chrome = "Mozilla/5.0 (Linux; Android 13; Pixel 7) AppleWebKit/537.36 Chro
 
 for (const example of [
 	{ name: "courier embedded WebView", ua: webview, role: "courier", visible: false },
-	{ name: "courier browser", ua: chrome, role: "courier", visible: true },
+	{ name: "courier browser", ua: chrome, role: "courier", visible: false },
 	{ name: "merchant embedded WebView", ua: webview, role: "merchant", visible: true },
 ] as const) {
 	test(`account install link: ${example.name}`, async ({ browser }) => {
@@ -25,11 +25,21 @@ for (const example of [
 		const link = page.locator(".account-session-bar .account-install-link");
 		if (example.visible) {
 			await expect(link).toBeVisible();
-			if (example.role === "courier") await expect(link).toHaveAttribute("href", "/app?role=courier");
 		} else {
-			await expect(page.locator(".account-session-bar")).toBeVisible();
+			await expect(page.locator(".account-session-bar")).toHaveCount(0);
 			await expect(link).toHaveCount(0);
 		}
 		await context.close();
 	});
 }
+test("courier has availability on home and logout only in account", async ({ page }) => {
+ const courier = { id: "test", ref: "CRX-test", role: "courier", name: "مندوب تجربة", phone: "01000000001", zone: "المنصورة", governorate: "الدقهلية", address: "", status: "active" };
+ await page.route("**/api/wasl/**", route => route.fulfill({ contentType: "application/json", body: JSON.stringify({ ok: true, user: courier, account: courier, canWork: true, subRequired: false, online: true, canToggle: true, entities: [], orders: [], offers: [], accounts: [], couriers: [], clients: [], partnerships: [], invites: [], settings: {courier: {enabled: false}, merchant: {enabled: false}, company: {enabled: false}}, stats: {} }) }));
+ await page.goto("/wasl");
+ await expect(page.locator(".account-session-bar")).toHaveCount(0);
+ await expect(page.getByRole("switch", {name:"متاح للعمل"})).toBeVisible();
+ await expect(page.getByRole("button", {name:"خروج من الحساب"})).toHaveCount(0);
+ await page.getByRole("button", {name:"حسابي"}).click();
+ await expect(page.getByRole("button", {name:"خروج من الحساب"})).toBeVisible();
+ await expect(page.getByText("العمل مجاني حاليًا")).toHaveCount(0);
+});

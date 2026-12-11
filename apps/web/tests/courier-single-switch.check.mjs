@@ -5,6 +5,10 @@ import {readFileSync} from "node:fs";
 import {createHash} from "node:crypto";
 test("legacy portal remains byte-identical outside the reviewed single-switch UI adapters",()=>{
  let s=readFileSync(new URL("../components/wasl/portal.jsx",import.meta.url),"utf8");
+ // Normalize the separately tested courier account UI changes before this legacy guard.
+ assert.ok(s.includes("\t\t\t\t\t\t\t\t\t\t\t\t\t\t\t\t\t\t(x.required || !y) && (0, p.jsx)(\"span\", {\n")); s=s.replace("\t\t\t\t\t\t\t\t\t\t\t\t\t\t\t\t\t\t(x.required || !y) && (0, p.jsx)(\"span\", {\n", "\t\t\t\t\t\t\t\t\t\t\t\t\t\t\t\t\t\t(0, p.jsx)(\"span\", {\n");
+ assert.ok(s.includes("\t\t\t\t\t\t\t\t\t\t\t\t\t\t\t\t\t\t\t\t\t: null\n")); s=s.replace("\t\t\t\t\t\t\t\t\t\t\t\t\t\t\t\t\t\t\t\t\t: null\n", "\t\t\t\t\t\t\t\t\t\t\t\t\t\t\t\t\t\t\t\t\t: \"العمل مجاني حاليًا\"\n");
+
  assert.equal(s.split("\t\t\t\t\t\t\t\t\t\t\tclassName: \"tgl\",\n\t\t\t\t\t\t\t\t\t\t\trole: \"switch\",\n\t\t\t\t\t\t\t\t\t\t\t\"aria-label\": \"متاح للعمل\",\n\t\t\t\t\t\t\t\t\t\t\t\"aria-checked\": t,\n\t\t\t\t\t\t\t\t\t\t\tdisabled: !e.courierCanToggle,\n").length,2);
  s=s.replace("\t\t\t\t\t\t\t\t\t\t\tclassName: \"tgl\",\n\t\t\t\t\t\t\t\t\t\t\trole: \"switch\",\n\t\t\t\t\t\t\t\t\t\t\t\"aria-label\": \"متاح للعمل\",\n\t\t\t\t\t\t\t\t\t\t\t\"aria-checked\": t,\n\t\t\t\t\t\t\t\t\t\t\tdisabled: !e.courierCanToggle,\n","\t\t\t\t\t\t\t\t\t\t\tclassName: \"tgl\",\n");
  assert.equal(s.split("\t\t\t\t\t\tchildren: [\n\t\t\t\t\t\t\tIa === \"home\" && e.courierOfferContent,\n").length,2);
