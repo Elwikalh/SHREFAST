@@ -12166,6 +12166,7 @@ function Vm({ store: e }) {
 																				}),
 																			}),
 																			(0, p.jsxs)("div", {
+																				className: "courier-order-address",
 																				style: { flex: 1 },
 																				children: [
 																					(0, p.jsx)("b", {
@@ -12223,6 +12224,7 @@ function Vm({ store: e }) {
 																				}),
 																			}),
 																			(0, p.jsxs)("div", {
+																				className: "courier-order-address",
 																				style: { flex: 1 },
 																				children: [
 																					(0, p.jsx)("b", {
