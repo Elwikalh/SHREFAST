@@ -76,6 +76,18 @@ it("redacts customer data and uses persisted geography, not browser-supplied geo
   expect(result.offers[0]).toMatchObject({ref:"SX-100",pickupZone:"المنصورة",feeEGP:20,readyMinutes:15,readyAt:null});
   expect(JSON.stringify(result)).not.toMatch(/PRIVATE|order_total|customer_phone|customer_name|note|from_addr|to_addr/);
 });
+it("applies the default preparation range only to linked food orders without a specific estimate",async()=>{
+  await open(); await order(); await order("SX-101"); await order("SX-102");
+  await database.exec(`UPDATE wasl_orders SET ready_minutes=NULL;
+   INSERT INTO sharefast_el7bbob_links(external_order_id,payload_hash,order_ref,request_kind,preparation) VALUES
+   ('11111111-1111-4111-8111-111111111111','a','SX-100','food',NULL),
+   ('22222222-2222-4222-8222-222222222222','b','SX-101','standalone',NULL),
+   ('33333333-3333-4333-8333-333333333333','c','SX-102','food','{"needsReview":true}'::jsonb)`);
+  const result=(await freelanceOffers(courier)).offers;
+  expect(result.find(x=>x.ref==="SX-100")).toMatchObject({readyMinutes:null,defaultPreparationRange:true,readyAt:null});
+  expect(result.find(x=>x.ref==="SX-101")).toMatchObject({defaultPreparationRange:false});
+  expect(result.find(x=>x.ref==="SX-102")).toMatchObject({defaultPreparationRange:false,preparationNeedsReview:true});
+});
 it("requires merchant consent and does not expose other cities or invalid merchant accounts",async()=>{
   await open();await order();await order("SX-101","SX-3");await order("SX-102","SX-4");
   await database.exec(`UPDATE wasl_accounts SET status='inactive' WHERE id='${merchant.id}'`);

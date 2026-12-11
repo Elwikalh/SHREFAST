@@ -3,7 +3,14 @@ import { useEffect, useState, type ReactNode } from "react";
 import { apiFetch } from "@/lib/wasl-api";
 export type CourierNetworkView={online:boolean;canToggle:boolean;setOnline:(next:boolean)=>void;content:ReactNode};
 type Setting={enabled:boolean;revision:number};
-type Offer={ref:string;merchantName:string;pickupZone:string;destinationZone:string;feeEGP:number;readyMinutes:number|null;readyAt:string|null;restaurantPriority:boolean};
+type Offer={ref:string;merchantName:string;pickupZone:string;destinationZone:string;feeEGP:number;readyMinutes:number|null;readyAt:string|null;restaurantPriority:boolean;defaultPreparationRange?:boolean;preparationNeedsReview?:boolean};
+function preparationMessage(o:Offer) {
+ if(o.readyAt)return "المطبخ أعلن أن الطلب جاهز للاستلام";
+ if(o.readyMinutes!==null)return `مدة تجهيز تقديرية: ${o.readyMinutes} دقيقة؛ ليست إعلان جاهزية${o.preparationNeedsReview?"؛ الطلب يحتاج مراجعة المطبخ":""}`;
+ if(o.preparationNeedsReview)return "وقت التجهيز يحتاج مراجعة المطبخ";
+ if(o.defaultPreparationRange)return "تجهيز وتعبئة الحبوب عادةً ١٠–١٥ دقيقة من وقت الطلب تقريبًا؛ الجاهزية يؤكدها المطبخ";
+ return "الوقت لم يُحدد؛ ننتظر تأكيد المطبخ";
+}
 const messages:Record<string,string>={
   courier_not_eligible:"حساب المندوب أو اشتراكه أو نطاقه لا يسمح بالعمل حاليًا.",
   courier_policy_unavailable:"تعذر التحقق من سياسة الاشتراك؛ لم نسمح بقبول جديد.",
@@ -75,7 +82,7 @@ export default function FreelanceDispatchPanel({accountId,role,renderCourier}:{a
       {shown.map(o=><article className="bigcard" key={o.ref} style={{borderColor:"var(--brand)"}}>
         <b>{o.merchantName} — {o.ref}</b>{o.restaurantPriority?<p>أولوية الحبوب</p>:null}
         <p>{o.pickupZone} ← {o.destinationZone} · رسوم التوصيل على الطلب {o.feeEGP} ج.م</p>
-        <p>{o.readyAt?"المطبخ أعلن أن الطلب جاهز للاستلام":o.readyMinutes!==null?`مدة تجهيز تقديرية: ${o.readyMinutes} دقيقة؛ ليست إعلان جاهزية`:"الوقت لم يُحدد؛ ننتظر تأكيد المطبخ"}</p>
+        <p>{preparationMessage(o)}</p>
         <button className="btn btn-p" style={{width:"100%",minHeight:44}} type="button" disabled={working || !!pending} onClick={()=>void claim(o.ref)}>قبول هذا الطلب</button>
       </article>)}
     </section>;
@@ -98,7 +105,7 @@ export default function FreelanceDispatchPanel({accountId,role,renderCourier}:{a
       {busyCourier?<p>لديك مهمة قائمة؛ لا نعرض طلبًا جديدًا فوقها.</p>:!failed && !shown.length?<p>لا توجد عروض مؤهلة في نطاقك حاليًا. التحديث كل 15 ثانية أثناء فتح التطبيق.</p>:null}
       <ol>{shown.map(o=><li key={o.ref}><b>{o.merchantName} — {o.ref}</b>{o.restaurantPriority?" · أولوية الحبوب":""}
         <p>{o.pickupZone} ← {o.destinationZone} · رسوم التوصيل على الطلب {o.feeEGP} ج.م</p>
-        <p>{o.readyAt?"المطبخ أعلن أن الطلب جاهز للاستلام":o.readyMinutes!==null?`مدة تجهيز تقديرية: ${o.readyMinutes} دقيقة؛ ليست إعلان جاهزية`:"الوقت لم يُحدد؛ ننتظر تأكيد المطبخ"}</p>
+        <p>{preparationMessage(o)}</p>
         <button type="button" disabled={working || !!pending} onClick={()=>void claim(o.ref)}>قبول هذا الطلب</button>
       </li>)}</ol>
       <p>العرض ليس حجزًا. القبول يؤكده الخادم فقط. الأولوية ترتيب انتظار، ولا تسحب مندوبًا من مهمة مقبولة. التحديث والتنبيهات هنا تحتاج التطبيق مفتوحًا؛ إشعارات الخلفية لم تُستكمل.</p>
