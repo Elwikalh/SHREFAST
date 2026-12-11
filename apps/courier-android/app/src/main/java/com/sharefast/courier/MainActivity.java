@@ -19,6 +19,7 @@ import android.webkit.WebViewClient;
 
 public class MainActivity extends Activity {
  private static final String HOST = "sharefastweb-production.up.railway.app";
+ static final String EXTRA_OPEN_CURRENT_TRIP="com.sharefast.courier.OPEN_CURRENT_TRIP";
  private WebView web;
  private boolean foreground=false,permissionDialogOpen=false,recoveryShown=false;
  private final Handler handler=new Handler(Looper.getMainLooper());
@@ -49,7 +50,16 @@ public class MainActivity extends Activity {
    }
   });
   setContentView(web);
-  if(state==null) web.loadUrl("https://"+HOST+"/login?role=courier"); else web.restoreState(state);
+  if(consumeTripIntent(getIntent()))web.loadUrl("https://"+HOST+"/wasl");
+  else if(state==null)web.loadUrl("https://"+HOST+"/login?role=courier");else web.restoreState(state);
+ }
+ private boolean consumeTripIntent(Intent intent){
+  if(intent==null || !intent.getBooleanExtra(EXTRA_OPEN_CURRENT_TRIP,false))return false;
+  intent.removeExtra(EXTRA_OPEN_CURRENT_TRIP);return true;
+ }
+ @Override protected void onNewIntent(Intent intent){
+  super.onNewIntent(intent);setIntent(intent);
+  if(consumeTripIntent(intent) && web!=null)web.loadUrl("https://"+HOST+"/wasl");
  }
  @Override public void onRequestPermissionsResult(int requestCode,String[] permissions,int[] grantResults) {
   super.onRequestPermissionsResult(requestCode,permissions,grantResults);if(requestCode==100)askFullScreenPermission();
