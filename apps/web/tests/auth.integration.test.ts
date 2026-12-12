@@ -29,6 +29,7 @@ import {
 import { GET as entities } from "../app/api/wasl/entities/route";
 import { GET as admin, POST as adminAction } from "../app/api/wasl/admin/control/route";
 import { POST as adminCreateCourier } from "../app/api/wasl/admin/couriers/route";
+import { GET as adminCourierDetails } from "../app/api/wasl/admin/couriers/details/route";
 import { POST as assign } from "../app/api/wasl/company/assign/route";
 import { POST as advance } from "../app/api/wasl/advance/route";
 import { POST as join } from "../app/api/wasl/couriers/join/route";
@@ -161,6 +162,17 @@ describe("registration and opaque sessions against embedded PostgreSQL", () => {
       const directory=await directoryResponse.json();
       expect(directory.accounts).toEqual(expect.arrayContaining([expect.objectContaining({ref:result.ref,name:payload.name,status:"active"})]));
       expect(JSON.stringify(directory)).not.toContain(payload.password);
+      // ensureAuthTables (called in beforeAll) adds address to wasl_courier_accounts.
+      await database.query("UPDATE wasl_courier_accounts SET address=$1,national_id=$2 WHERE ref=$3",["عنوان تجريبي","12345678901234",result.ref]);
+      const detailsPath="admin/couriers/details?ref="+encodeURIComponent(result.ref);
+      expect((await adminCourierDetails(req(detailsPath))).status).toBe(401);
+      expect((await adminCourierDetails(req(detailsPath,undefined,merchant.cookie))).status).toBe(403);
+      const detailsResponse=await adminCourierDetails(req(detailsPath,undefined,adminCookie));
+      expect(detailsResponse.headers.get("cache-control")).toBe("no-store");
+      const details=await detailsResponse.json();
+      expect(details.account).toMatchObject({name:payload.name,address:"عنوان تجريبي",nationalId:"12345678901234",status:"active"});
+      expect(JSON.stringify(details)).not.toContain(payload.password);
+      expect(JSON.stringify(details)).not.toContain("password_hash");
       const audit=(await database.query<{action:string}>("SELECT action FROM wasl_courier_admin_audit WHERE actor_id=$1 AND courier_ref=$2",[adminId,result.ref])).rows;
       expect(audit).toEqual([{action:"created_active_after_review"}]);
       expect((await login(req("auth/login",{role:"courier",phone:"01000000003",password:"wrong"}))).status).toBe(401);
@@ -169,6 +181,9 @@ describe("registration and opaque sessions against embedded PostgreSQL", () => {
       expect((await adminCreateCourier(req("admin/couriers",payload,adminCookie))).status).toBe(409);
       expect((await adminAction(req("admin/control",{ref:result.ref,action:"suspend"},adminCookie))).status).toBe(200);
       expect((await me(req("auth/me",undefined,cookie(signedIn)))).status).toBe(401);
+      expect((await login(req("auth/login",{role:"courier",phone:"01000000003",password:payload.password}))).status).toBe(403);
+      expect((await adminAction(req("admin/control",{ref:result.ref,action:"activate"},adminCookie))).status).toBe(200);
+      expect((await login(req("auth/login",{role:"courier",phone:"01000000003",password:payload.password}))).status).toBe(200);
     });
 	it("creates a merchant and HttpOnly cookie without returning a password or token", async () => {
 		const response = await register(req("auth/register", profile));

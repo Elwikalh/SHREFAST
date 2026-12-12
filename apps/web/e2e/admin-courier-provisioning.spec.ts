@@ -53,7 +53,7 @@ test('existing pending account can be activated without a review step', async ({
  await page.goto('/wasl'); await page.locator('aside.side').getByRole('button',{name:'المناديب',exact:true}).click();
  const directory=page.getByRole('region',{name:'حسابات المناديب'});
  await expect(directory.getByText('غير مفعّل')).toBeVisible();
- await directory.getByRole('button',{name:'تفعيل الحساب'}).click();
+ await directory.getByRole('button',{name:'تفعيل حساب مندوب قديم'}).click();
  expect(submitted).toMatchObject({ref:'CRX-test',action:'activate'});
  await expect(directory.getByText('مفعّل',{exact:true})).toBeVisible();
  await expect(directory.getByRole('status')).toContainText('تم تفعيل مندوب قديم');
@@ -84,4 +84,60 @@ test('top add form activates immediately too', async ({page}) => {
  await form.getByRole('button',{name:'إضافة وتفعيل'}).click();
  await expect(form.getByRole('status')).toContainText('تمت إضافة المندوب وتفعيل حسابه');
  expect(submitted).toMatchObject({activateAfterReview:true});
+});
+
+
+test('suspend requires confirmation and suspended account can be reactivated', async ({page}) => {
+ const account={ref:'CRX-stop',name:'مندوب تجربة',phone:'01000000007',zone:'المنصورة',governorate:'الدقهلية',vehicle:'moto',status:'active'};
+ let status='active'; const actions:string[]=[];
+ await page.route('**/api/wasl/**',route=>{
+  const req=route.request();
+  if(new URL(req.url()).pathname==='/api/wasl/admin/control' && req.method()==='POST'){
+   const body=req.postDataJSON(); actions.push(body.action); status=body.action==='suspend'?'suspended':'active';
+   return route.fulfill({contentType:'application/json',body:JSON.stringify({ok:true,account:{...account,status}})});
+  }
+  return route.fulfill({contentType:'application/json',body:JSON.stringify({...base,accounts:[{...account,status}]})});
+ });
+ await page.goto('/wasl'); await page.locator('aside.side').getByRole('button',{name:'المناديب',exact:true}).click();
+ const directory=page.getByRole('region',{name:'حسابات المناديب'});
+ const row=directory.locator('article').filter({hasText:'مندوب تجربة'});
+ page.once('dialog',dialog=>dialog.dismiss());
+ await row.getByRole('button',{name:'إيقاف حساب مندوب تجربة'}).click();
+ expect(actions).toEqual([]); await expect(row.getByText('مفعّل',{exact:true})).toBeVisible();
+ page.once('dialog',dialog=>dialog.accept());
+ await row.getByRole('button',{name:'إيقاف حساب مندوب تجربة'}).click();
+ await expect(row.getByText('موقوف',{exact:true})).toBeVisible();
+ await expect(directory.getByRole('status')).toContainText('تم إيقاف حساب مندوب تجربة');
+ await row.getByRole('button',{name:'إعادة تفعيل حساب مندوب تجربة'}).click();
+ await expect(row.getByText('مفعّل',{exact:true})).toBeVisible();
+ expect(actions).toEqual(['suspend','activate']);
+});
+
+test('a failed suspension does not claim success or change the account status', async ({page}) => {
+ const account={ref:'CRX-fail',name:'مندوب اختبار',phone:'01000000008',zone:'المنصورة',governorate:'الدقهلية',vehicle:'moto',status:'active'};
+ await page.route('**/api/wasl/**',route=>{
+  if(new URL(route.request().url()).pathname==='/api/wasl/admin/control' && route.request().method()==='POST')return route.fulfill({status:503,contentType:'application/json',body:JSON.stringify({ok:false})});
+  return route.fulfill({contentType:'application/json',body:JSON.stringify({...base,accounts:[account]})});
+ });
+ await page.goto('/wasl'); await page.locator('aside.side').getByRole('button',{name:'المناديب',exact:true}).click();
+ const directory=page.getByRole('region',{name:'حسابات المناديب'}); const row=directory.locator('article').filter({hasText:'مندوب اختبار'});
+ page.once('dialog',dialog=>dialog.accept());
+ await row.getByRole('button',{name:'إيقاف حساب مندوب اختبار'}).click();
+ await expect(directory.getByRole('status')).toContainText('تعذر تأكيد تغيير الحالة');
+ await expect(row.getByText('مفعّل',{exact:true})).toBeVisible();
+});
+
+test('administrator can open courier details without exposing a password', async ({page}) => {
+ const account={ref:'CRX-detail',name:'مندوب بيانات',phone:'01000000006',zone:'المنصورة',governorate:'الدقهلية',vehicle:'moto',status:'active',address:'عنوان الاختبار',nationalId:'12345678901234',createdAt:'2026-12-10T00:00:00.000Z',subActive:false,subUntil:null};
+ await page.route('**/api/wasl/**',route=>{
+  if(new URL(route.request().url()).pathname==='/api/wasl/admin/couriers/details')return route.fulfill({contentType:'application/json',body:JSON.stringify({ok:true,account})});
+  return route.fulfill({contentType:'application/json',body:JSON.stringify({...base,accounts:[account]})});
+ });
+ await page.goto('/wasl'); await page.locator('aside.side').getByRole('button',{name:'المناديب',exact:true}).click();
+ await page.getByRole('button',{name:'عرض بيانات مندوب بيانات'}).click();
+ const dialog=page.getByRole('dialog',{name:'بيانات مندوب بيانات'});
+ await expect(dialog.getByText('عنوان الاختبار')).toBeVisible();
+ await expect(dialog.getByText('12345678901234')).toBeVisible();
+ await expect(dialog.getByText('لا يمكن عرض كلمة المرور الحالية',{exact:false})).toBeVisible();
+ await dialog.getByRole('button',{name:'إغلاق'}).click(); await expect(dialog).toHaveCount(0);
 });
