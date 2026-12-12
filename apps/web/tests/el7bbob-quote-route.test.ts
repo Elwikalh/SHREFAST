@@ -112,3 +112,13 @@ it("keeps known expired errors reviewable without leaking database internals", a
 it("standalone quote endpoint fixes purpose on the server and rejects body overrides",async()=>{
  const {POST:standalonePOST}=await import("../app/api/integrations/el7bbob/delivery-quote/route");const p="/api/integrations/el7bbob/delivery-quote";const raw=JSON.stringify({branchCode:"MAIN",destZone:"ميدان مشعل"});expect((await standalonePOST(request("POST",p,raw))).status).toBe(201);expect(f.issue).toHaveBeenCalledWith("MAIN","ميدان مشعل","root","standalone");expect((await standalonePOST(request("POST",p,raw,false))).status).toBe(401);expect((await standalonePOST(request("POST",p,JSON.stringify({branchCode:"MAIN",destZone:"ميدان مشعل",requestKind:"food"})))).status).toBe(400);
 });
+
+it("only signed standalone requests can specify a bounded whole-pound manual fee", async () => {
+  const {POST} = await import("../app/api/integrations/el7bbob/delivery-quote/route");
+  const p = "/api/integrations/el7bbob/delivery-quote";
+  const body = (feeEGP: unknown) => JSON.stringify({branchCode:"MAIN",destZone:"ميدان مشعل",feeEGP});
+  expect((await POST(request("POST",p,body(25)))).status).toBe(201);
+  expect(f.issue).toHaveBeenCalledWith("MAIN","ميدان مشعل","root","standalone",25);
+  expect((await POST(request("POST",p,body(25),false))).status).toBe(401);
+  for (const n of [-1, 1.5, 999001, "25", null]) expect((await POST(request("POST",p,body(n)))).status).toBe(400);
+});
