@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useState } from "react";
 import Link from "next/link";
 import { AlertCircle, ArrowRight, CheckCircle2, Info, MapPin, Search, SlidersHorizontal } from "lucide-react";
 import { apiFetch } from "@/lib/wasl-api";
@@ -32,7 +32,6 @@ export default function DeliveryPricingPage() {
   const [dirty, setDirty] = useState(false);
   const [query, setQuery] = useState("");
   const [pickupSelection, setPickupSelection] = useState<{governorate:string;city:string}|null>(null);
-  const [destinationGov, setDestinationGov] = useState("");
   const [destinationCity, setDestinationCity] = useState("");
 
   useEffect(() => {
@@ -53,18 +52,15 @@ export default function DeliveryPricingPage() {
   const pickupNames = locationsIn(data?.pickupZones ?? [], pickup.governorate, pickup.city);
   const selectedPickup = data && pickupNames.includes(data.fromZone) ? data.fromZone : "";
   const destinationNames = data?.previews.map(item => item.toZone) ?? [];
-  const destinationCities = availableCities(destinationNames, destinationGov);
-  const validDestinationCity = destinationCities.includes(destinationCity) ? destinationCity : "";
+  const destinationCities = availableCities(destinationNames, pickup.governorate);
+  const validDestinationCity = destinationCities.includes(destinationCity) ? destinationCity : destinationCities.includes(pickup.city) ? pickup.city : "";
   const mansouraView = selectedPickup === "المنصورة";
-  const previews = useMemo(() => {
-    if (!data || !selectedPickup) return [];
-    if (mansouraView) return filterMansouraPricing(data.previews, query);
-    return data.previews.filter(item => {
-      const matchesSearch = item.toZone.includes(query.trim());
+  const previews = !data || !selectedPickup ? [] : mansouraView
+    ? filterMansouraPricing(data.previews, query)
+    : data.previews.filter(item => {
       const place = pricingPlace(item.toZone);
-      return Boolean(destinationGov && validDestinationCity) && place.governorate === destinationGov && place.city === validDestinationCity && matchesSearch;
+      return Boolean(pickup.governorate && validDestinationCity) && place.governorate === pickup.governorate && place.city === validDestinationCity && item.toZone.includes(query.trim());
     });
-  }, [data, selectedPickup, mansouraView, destinationGov, validDestinationCity, query]);
   function markDirty() { setSaved(false); setDirty(true); }
   function edit(field: Field, value: number) {
     markDirty();
@@ -142,27 +138,23 @@ export default function DeliveryPricingPage() {
         <section className={styles.card} aria-labelledby="zones-heading">
           <div className={styles.cardHeading}><div><div className={styles.kicker}>03 / أسعار المناطق</div><h2 id="zones-heading">معاينة وأسعار خاصة</h2><p>فعّل سعرًا ثابتًا للمنطقة لو عايز تستثنيها من الحساب التقديري.</p></div></div>
           <p className={styles.caption}>{mansouraView ? "الأسعار المعروضة من نقطة تسعير المنصورة العامة، وليست محسوبة من عنوان كل مطعم. تشمل القائمة مناطق المنصورة ومناطق قريبة منها." : "الأسعار المعروضة من نقطة تسعير عامة، وليست محسوبة من عنوان كل مطعم."}</p>
-          <details>
-            <summary>تغيير نقطة التسعير لموقع آخر</summary>
-            <div className={styles.controls}>
-              <label className={styles.field}><span className={styles.label}>المحافظة</span><select value={pickup.governorate} disabled={dirty || busy} onChange={event => { setPickupSelection({governorate:event.target.value,city:""}); }}><option value="">اختر المحافظة</option>{availableGovernorates(data.pickupZones).map(g => <option key={g} value={g}>{g}</option>)}</select></label>
-              <label className={styles.field}><span className={styles.label}>المدينة</span><select value={pickupCities.includes(pickup.city) ? pickup.city : ""} disabled={dirty || busy || !pickup.governorate} onChange={event => { const city=event.target.value; setPickupSelection({governorate:pickup.governorate,city}); const names=locationsIn(data.pickupZones,pickup.governorate,city); if(names.length===1) void changePickup(names[0]!); }}><option value="">اختر المدينة</option>{pickupCities.map(city => <option key={city} value={city}>{city}</option>)}</select></label>
-              <label className={styles.field}><span className={styles.label}>نقطة التسعير المتاحة</span><span className={styles.selectWrap}><MapPin size={18} aria-hidden="true" /><select value={selectedPickup} disabled={dirty || busy || !pickup.city} onChange={event => { if(event.target.value) void changePickup(event.target.value); }}><option value="">اختر نقطة التسعير</option>{pickupNames.map(zone => <option key={zone} value={zone}>{zone}</option>)}</select></span></label>
-            </div>
-            <p className={styles.caption}>المتاح هنا نقاط تسعير عامة فقط، وليس عناوين الاستلام التفصيلية.</p>
-          </details>
+          <div className={styles.controls}>
+            <label className={styles.field}><span className={styles.label}>المحافظة</span><select value={pickup.governorate} disabled={dirty || busy} onChange={event => { setPickupSelection({governorate:event.target.value,city:""}); setDestinationCity(""); setQuery(""); }}><option value="">اختر المحافظة</option>{availableGovernorates(data.pickupZones).map(g => <option key={g} value={g}>{g}</option>)}</select></label>
+            <label className={styles.field}><span className={styles.label}>المدينة</span><select value={pickupCities.includes(pickup.city) ? pickup.city : ""} disabled={dirty || busy || !pickup.governorate} onChange={event => { const city=event.target.value; setPickupSelection({governorate:pickup.governorate,city}); setDestinationCity(""); setQuery(""); const names=locationsIn(data.pickupZones,pickup.governorate,city); if(names.length===1) void changePickup(names[0]!); }}><option value="">اختر المدينة</option>{pickupCities.map(city => <option key={city} value={city}>{city}</option>)}</select></label>
+            {pickupNames.length > 1 && <label className={styles.field}><span className={styles.label}>نقطة التسعير المرجعية</span><span className={styles.selectWrap}><MapPin size={18} aria-hidden="true" /><select value={selectedPickup} disabled={dirty || busy || !pickup.city} onChange={event => { if(event.target.value) void changePickup(event.target.value); }}><option value="">اختر نقطة التسعير</option>{pickupNames.map(zone => <option key={zone} value={zone}>{zone}</option>)}</select></span></label>}
+          </div>
+          <p className={styles.caption}>المعروض هو المحافظات والمدن المسجلة حاليًا فقط، والقائمة ليست مكتملة. نقاط التسعير عامة وليست عناوين الاستلام التفصيلية.</p>
           {mansouraView ? <>
             <h3>مناطق التوصيل من المنصورة</h3>
             <div className={styles.controls}><label className={styles.field}><span className={styles.label}>ابحث عن منطقة</span><span className={styles.searchWrap}><Search size={18} aria-hidden="true" /><input type="search" value={query} onChange={event => setQuery(event.target.value)} placeholder="مثلاً شارع جيهان أو سندوب" /></span></label></div>
           </> : <>
             <h3>التسليم إلى</h3>
             <div className={styles.controls}>
-              <label className={styles.field}><span className={styles.label}>المحافظة</span><select value={destinationGov} disabled={busy || !selectedPickup} onChange={event => { setDestinationGov(event.target.value); setDestinationCity(""); setQuery(""); }}><option value="">اختر المحافظة</option>{availableGovernorates(destinationNames).map(g => <option key={g} value={g}>{g}</option>)}</select></label>
-              <label className={styles.field}><span className={styles.label}>المدينة</span><select value={validDestinationCity} disabled={busy || !selectedPickup || !destinationGov} onChange={event => { setDestinationCity(event.target.value); setQuery(""); }}><option value="">اختر المدينة</option>{destinationCities.map(city => <option key={city} value={city}>{city}</option>)}</select></label>
+              <label className={styles.field}><span className={styles.label}>مدينة التسليم داخل {pickup.governorate}</span><select value={validDestinationCity} disabled={busy || !selectedPickup || !pickup.governorate} onChange={event => { setDestinationCity(event.target.value); setQuery(""); }}><option value="">اختر المدينة</option>{destinationCities.map(city => <option key={city} value={city}>{city}</option>)}</select></label>
               <label className={styles.field}><span className={styles.label}>ابحث عن منطقة التسليم</span><span className={styles.searchWrap}><Search size={18} aria-hidden="true" /><input type="search" disabled={!validDestinationCity || !selectedPickup} value={query} onChange={event => setQuery(event.target.value)} placeholder="اكتب اسم المنطقة" /></span></label>
             </div>
           </>}
-          <p className={styles.caption}>{dirty ? "لديك تعديلات غير محفوظة. احفظ أولًا لتغيير نقطة التسعير. المعاينة تعرض آخر إعدادات محفوظة." : !selectedPickup ? "اختر نقطة التسعير أولًا." : !mansouraView && !validDestinationCity ? "اختر محافظة ومدينة التسليم لعرض المناطق المسجلة." : `المعاينة من ${data.fromZone} · ${previews.length} منطقة`}</p>
+          <p className={styles.caption}>{dirty ? "لديك تعديلات غير محفوظة. احفظ أولًا لتغيير نقطة التسعير. المعاينة تعرض آخر إعدادات محفوظة." : !selectedPickup ? "اختر نقطة التسعير أولًا." : !mansouraView && !validDestinationCity ? "اختر مدينة التسليم لعرض المناطق المسجلة." : `المعاينة من ${data.fromZone} · ${previews.length} منطقة`}</p>
           {mansouraView && <p className={styles.disclaimer}>الأسعار التقديرية مأخوذة كبداية من سجل الحبوب وليست تعريفة معتمدة؛ السعر الثابت المحفوظ يظهر بجانب كل منطقة.</p>}
           <fieldset className={styles.fieldset} disabled={busy}><legend className={styles.srOnly}>أسعار المناطق الخاصة</legend>
             <div className={styles.tableWrap}><table className={styles.table}><thead><tr><th>منطقة التسليم</th><th>المعاينة المحفوظة</th><th>سعر ثابت</th><th>القيمة بالجنيه</th></tr></thead><tbody>
