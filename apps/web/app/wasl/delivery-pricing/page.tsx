@@ -14,7 +14,7 @@ type Data = {
   pickupZones: string[];
   previews: Array<{ toZone: string; feeEGP: number; estimated: boolean }>;
 };
-type Field = keyof Omit<DeliveryPricingSettings, "zoneOverrides" | "mansouraLocal">;
+type Field = keyof Omit<DeliveryPricingSettings, "zoneOverrides" | "mansouraLocal" | "peakRule">;
 const fields: Array<{ key: Exclude<Field, "roundStepEGP">; label: string; hint: string; unit: string; step: number; min: number; max: number }> = [
   { key: "baseEGP", label: "سعر البداية", hint: "المبلغ الأساسي قبل حساب المسافة", unit: "جنيه", step: 0.5, min: 0, max: 1000 },
   { key: "perKmEGP", label: "سعر الكيلومتر", hint: "المبلغ المضاف لكل كيلومتر تقديري", unit: "جنيه / كم", step: 0.5, min: 0, max: 100 },
@@ -62,6 +62,8 @@ export default function DeliveryPricingPage() {
   }
   async function save() {
     if (!data || busy || !dirty) return;
+    const peak = data.settings.peakRule;
+    if (peak && (!/^([01]\d|2[0-3]):[0-5]\d$/.test(peak.start) || !/^([01]\d|2[0-3]):[0-5]\d$/.test(peak.end) || peak.start === peak.end || !Number.isInteger(peak.percent) || peak.percent < 1 || peak.percent > 100)) { setError("حدد بداية ونهاية مختلفتين ونسبة زيادة من ١ إلى ١٠٠٪."); return; }
     setBusy(true); setError(""); setSaved(false);
     try {
       const response = await apiFetch("/api/wasl/admin/delivery-pricing", {
@@ -96,6 +98,18 @@ export default function DeliveryPricingPage() {
               {fields.map(field => <label className={styles.field} key={field.key}><span className={styles.label}>{field.label}</span><span className={styles.inputWrap}><input aria-label={field.label} type="number" min={field.min} max={field.max} step={field.step} value={data.settings[field.key]} onChange={event => edit(field.key, Number(event.target.value))} /><span>{field.unit}</span></span><small>{field.hint}</small></label>)}
               <label className={styles.field}><span className={styles.label}>تقريب السعر</span><select value={data.settings.roundStepEGP} onChange={event => edit("roundStepEGP", Number(event.target.value))}>{[1,5,10].map(n => <option key={n} value={n}>{n} جنيه</option>)}</select><small>تقريب السعر لأقرب قيمة مختارة</small></label>
             </div>
+          </fieldset>
+        </section>
+        <section className={styles.card} aria-labelledby="peak-heading">
+          <div className={styles.cardHeading}><div><div className={styles.kicker}>02 / أوقات الذروة</div><h2 id="peak-heading">زيادة وقت الذروة</h2><p>تُطبّق على سعر الحبوب المحسوب للطلبات الجديدة فقط، بتوقيت القاهرة. العروض اليدوية لا تتغير، ولا تتأثر الطلبات السابقة. باقي مطاعم شير لم تُربط بهذه القاعدة بعد.</p></div></div>
+          <fieldset className={styles.fieldset} disabled={busy}><legend className={styles.srOnly}>إعداد زيادة الذروة</legend>
+            <label className={styles.check}><input type="checkbox" checked={!!data.settings.peakRule?.enabled} onChange={e => { markDirty(); setData(current => current ? { ...current, settings: { ...current.settings, peakRule: e.target.checked ? { enabled: true, start: "", end: "", percent: 0 } : null } } : current); }} /><span>تفعيل زيادة الذروة</span></label>
+            {data.settings.peakRule && <div className={styles.fields}>
+              <label className={styles.field}><span className={styles.label}>من الساعة</span><input type="time" value={data.settings.peakRule.start} onChange={e => { const value=e.target.value; markDirty(); setData(current => current && current.settings.peakRule ? { ...current, settings: { ...current.settings, peakRule: { ...current.settings.peakRule, start:value } } } : current); }} /></label>
+              <label className={styles.field}><span className={styles.label}>إلى الساعة</span><input type="time" value={data.settings.peakRule.end} onChange={e => { const value=e.target.value; markDirty(); setData(current => current && current.settings.peakRule ? { ...current, settings: { ...current.settings, peakRule: { ...current.settings.peakRule, end:value } } } : current); }} /></label>
+              <label className={styles.field}><span className={styles.label}>نسبة الزيادة</span><span className={styles.inputWrap}><input type="number" min="1" max="100" step="1" value={data.settings.peakRule.percent || ""} onChange={e => { const value=Number(e.target.value); markDirty(); setData(current => current && current.settings.peakRule ? { ...current, settings: { ...current.settings, peakRule: { ...current.settings.peakRule, percent:value } } } : current); }} /><span>%</span></span></label>
+              <p>تتكرر يوميًا، ويمكن أن تمتد لما بعد منتصف الليل. يُقرّب السعر النهائي لأعلى جنيه.</p>
+            </div>}
           </fieldset>
         </section>
         <section className={styles.card} aria-labelledby="local-heading">

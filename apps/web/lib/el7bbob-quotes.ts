@@ -5,6 +5,7 @@ import { ensureTables } from "./wasl-store";
 import {
   loadDeliveryPricing,
   previewDeliveryQuote,
+  liveDeliveryFee,
 } from "./delivery-pricing-settings";
 import type { DeliveryEnvelope } from "./sharefast-protocol";
 const rows = <T>(r: unknown): T[] =>
@@ -120,7 +121,7 @@ export async function issueBridgeQuote(
   }
   const saved = rows<Stored>(
     await db.execute(
-      sql`INSERT INTO sharefast_el7bbob_quotes(id,merchant_ref,branch_code,requested_zone,pricing_zone,from_zone,fee,pricing_version,request_kind,price_source)VALUES(${randomUUID()}::uuid,${merchantRef},${branchCode},${destZone},${pricingZone},${fromZone},${manualFee ?? preview.feeEGP},${current.version},${requestKind},${manualFee === undefined ? "tariff" : "restaurant_manual"})RETURNING *`,
+      sql`INSERT INTO sharefast_el7bbob_quotes(id,merchant_ref,branch_code,requested_zone,pricing_zone,from_zone,fee,pricing_version,request_kind,price_source)VALUES(${randomUUID()}::uuid,${merchantRef},${branchCode},${destZone},${pricingZone},${fromZone},${manualFee ?? liveDeliveryFee(current.settings, preview.feeEGP, new Date())},${current.version},${requestKind},${manualFee === undefined ? "tariff" : "restaurant_manual"})RETURNING *`,
     ),
   )[0]!;
   return snapshot(saved);
