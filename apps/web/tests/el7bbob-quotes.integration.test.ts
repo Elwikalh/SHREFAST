@@ -68,6 +68,8 @@ beforeAll(async () => {
   await ensureDeliveryPricing();
 });
 beforeEach(async () => {
+  f.execute.mockImplementation(exec);
+  f.transaction.mockImplementation(transaction);
   vi.useRealTimers();
   delete process.env.SHAREFAST_EL7BBOB_BRANCH_ZONES_JSON;
   delete process.env.SHAREFAST_EL7BBOB_DEST_ZONES_JSON;
@@ -217,3 +219,13 @@ it("does not price a cross-city branch while delivery still inherits the root pi
 });
 
 it("food and standalone quote purposes cannot be exchanged",async()=>{const food=await issueBridgeQuote("MAIN","ميدان مشعل","restaurant"),standalone=await issueBridgeQuote("MAIN","ميدان مشعل","restaurant","standalone");expect(standalone.requestKind).toBe("standalone");expect(food.requestKind).toBeUndefined();await expect(transaction((tx: TestExecutor)=>claimBridgeQuote(tx,{...envelope(food),requestKind:"standalone",source:"staff_standalone"},"restaurant"))).rejects.toMatchObject({code:"quote_mismatch"});await expect(transaction((tx: TestExecutor)=>claimBridgeQuote(tx,envelope(standalone),"restaurant"))).rejects.toMatchObject({code:"quote_mismatch"});await transaction((tx: TestExecutor)=>claimBridgeQuote(tx,{...envelope(standalone),requestKind:"standalone",source:"staff_standalone"},"restaurant"));});
+
+it("locks manual standalone price and rejects food or altered fees", async () => {
+  const q = await issueBridgeQuote("MAIN", "ميدان مشعل", "restaurant", "standalone", 37);
+  expect(q).toMatchObject({requestKind:"standalone",feeEGP:37});
+  expect((await db.query<{price_source:string}>("SELECT price_source FROM sharefast_el7bbob_quotes")).rows[0]?.price_source).toBe("restaurant_manual");
+  const e = {...envelope(q), requestKind:"standalone" as const, source:"staff_standalone" as const};
+  await expect(transaction(tx => claimBridgeQuote(tx, {...e, feeEGP:38}, "restaurant"))).rejects.toMatchObject({code:"quote_mismatch"});
+  await expect(issueBridgeQuote("MAIN", "ميدان مشعل", "restaurant", "food", 37)).rejects.toMatchObject({code:"invalid_fields"});
+  await transaction(tx => claimBridgeQuote(tx,e,"restaurant"));
+});

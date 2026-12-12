@@ -36,6 +36,7 @@ export function ensureQuoteTable() {
         sql`CREATE TABLE IF NOT EXISTS sharefast_el7bbob_quotes(id uuid PRIMARY KEY,merchant_ref text NOT NULL REFERENCES wasl_entities(ref),branch_code text NOT NULL,requested_zone text NOT NULL,pricing_zone text NOT NULL,from_zone text NOT NULL,fee integer NOT NULL,pricing_version integer NOT NULL,issued_at timestamptz NOT NULL DEFAULT now(),expires_at timestamptz NOT NULL DEFAULT now()+interval '10 minutes',external_order_id uuid UNIQUE)`,
       );
       await db.execute(sql`ALTER TABLE sharefast_el7bbob_quotes ADD COLUMN IF NOT EXISTS request_kind text NOT NULL DEFAULT 'food'`);
+      await db.execute(sql`ALTER TABLE sharefast_el7bbob_quotes ADD COLUMN IF NOT EXISTS price_source text NOT NULL DEFAULT 'tariff'`);
     })().catch((e) => {
       ensured = null;
       throw e;
@@ -84,7 +85,9 @@ export async function issueBridgeQuote(
   destZone: string,
   merchantRef: string,
   requestKind: "food" | "standalone" = "food",
+  manualFee?: number,
 ) {
+  if (manualFee !== undefined && (requestKind !== "standalone" || !Number.isInteger(manualFee) || manualFee < 0 || manualFee > 999000)) throw new QuoteError("invalid_fields", 400);
   await ensureQuoteTable();
   const merchant = rows<{ zone: string }>(
     await db.execute(
@@ -117,7 +120,7 @@ export async function issueBridgeQuote(
   }
   const saved = rows<Stored>(
     await db.execute(
-      sql`INSERT INTO sharefast_el7bbob_quotes(id,merchant_ref,branch_code,requested_zone,pricing_zone,from_zone,fee,pricing_version,request_kind)VALUES(${randomUUID()}::uuid,${merchantRef},${branchCode},${destZone},${pricingZone},${fromZone},${preview.feeEGP},${current.version},${requestKind})RETURNING *`,
+      sql`INSERT INTO sharefast_el7bbob_quotes(id,merchant_ref,branch_code,requested_zone,pricing_zone,from_zone,fee,pricing_version,request_kind,price_source)VALUES(${randomUUID()}::uuid,${merchantRef},${branchCode},${destZone},${pricingZone},${fromZone},${manualFee ?? preview.feeEGP},${current.version},${requestKind},${manualFee === undefined ? "tariff" : "restaurant_manual"})RETURNING *`,
     ),
   )[0]!;
   return snapshot(saved);

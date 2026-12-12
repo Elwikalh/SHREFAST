@@ -16,11 +16,12 @@ export async function POST(request: Request) {
       !v ||
       typeof v !== "object" ||
       Array.isArray(v) ||
-      Object.keys(v).sort().join(",") !== "branchCode,destZone" ||
+      !["branchCode,destZone", "branchCode,destZone,feeEGP"].includes(Object.keys(v).sort().join(",")) ||
       typeof v.branchCode !== "string" ||
       !v.branchCode.trim() ||
       v.branchCode.length > 80 ||
       typeof v.destZone !== "string" ||
+      (v.feeEGP !== undefined && (!Number.isInteger(v.feeEGP) || v.feeEGP < 0 || v.feeEGP > 999000)) ||
       !v.destZone.trim() ||
       v.destZone.length > 100
     )
@@ -33,6 +34,7 @@ export async function POST(request: Request) {
           v.destZone,
           merchantRef,
           "standalone",
+          ...(v.feeEGP === undefined ? [] : [v.feeEGP] as [number]),
         ),
       },
       201,
