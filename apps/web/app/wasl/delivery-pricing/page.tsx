@@ -82,11 +82,11 @@ export default function DeliveryPricingPage() {
         <div><Link className={styles.back} href="/wasl"><ArrowRight size={18} aria-hidden="true" /> العودة للوحة شير</Link>
           <div className={styles.eyebrow}><SlidersHorizontal size={16} aria-hidden="true" /> إعدادات التشغيل</div>
           <h1>تسعيرة التوصيل</h1><p className={styles.intro}>راجع طريقة حساب السعر وحدد أسعارًا خاصة للمناطق عند الحاجة.</p>
-        </div><span className={styles.draft}>مسودة تسعير</span>
+        </div><span className={styles.draft}>التسعير غير موحّد بعد</span>
       </header>
-      <div className={styles.notice} role="note"><Info size={20} aria-hidden="true" /><p><strong>للمراجعة فقط.</strong> الإعدادات تحفظ مسودة ومعاينة تقديرية، وليست قياس طريق فعليًا. لا تغيّر الطلبات القديمة ولا تفعّل ربط الحبوب.</p></div>
+      <div className={styles.notice} role="note"><Info size={20} aria-hidden="true" /><p><strong>تنبيه قبل الحفظ:</strong> الأسعار هنا قد تؤثر على عروض أسعار الحبوب الجديدة عبر الربط، لكن لا تطبق بعد على كل مطاعم شير. بعض طلبات الحبوب المستقلة تستخدم سعرًا يدويًا. الأسعار المعروضة تقديرية، ولا تتغير الطلبات القديمة.</p></div>
       {error && <div className={styles.error} role="alert"><AlertCircle size={20} aria-hidden="true" /><span>{error}</span></div>}
-      {saved && <div className={styles.success} role="status"><CheckCircle2 size={20} aria-hidden="true" /><span>اتحفظت المسودة. أعد تحميل الصفحة لتحديث الأسعار في المعاينة.</span></div>}
+      {saved && <div className={styles.success} role="status"><CheckCircle2 size={20} aria-hidden="true" /><span>اتحفظت الإعدادات. قد تتأثر عروض أسعار الحبوب الجديدة. أعد تحميل الصفحة لتحديث المعاينة.</span></div>}
       {!data && !error && <div className={styles.loading} role="status">جارٍ تحميل إعدادات التسعير…</div>}
       {data && <>
         <section className={styles.card} aria-labelledby="formula-heading">
@@ -99,7 +99,7 @@ export default function DeliveryPricingPage() {
           </fieldset>
         </section>
         <section className={styles.card} aria-labelledby="local-heading">
-          <div className={styles.cardHeading}><div><div className={styles.kicker}>02 / نطاق محلي</div><h2 id="local-heading">المنصورة إلى المنصورة</h2><p>نطاق تجريبي محلي؛ لا يُعد تعريفة معتمدة لكل الأحياء أو المناطق خارج المنصورة. السعر الثابت للمسار له الأولوية، وأجر المندوب لم يتغير.</p></div><span className={styles.trial}>تجريبي</span></div>
+          <div className={styles.cardHeading}><div><div className={styles.kicker}>02 / نطاق محلي</div><h2 id="local-heading">المنصورة إلى المنصورة</h2><p>نطاق تقديري محلي؛ لا يُعد تعريفة معتمدة لكل الأحياء أو المناطق خارج المنصورة. السعر الثابت للمسار له الأولوية.</p></div><span className={styles.trial}>تجريبي</span></div>
           <fieldset className={styles.fieldset} disabled={busy}><legend className={styles.srOnly}>نطاق المنصورة المحلي</legend><div className={styles.localFields}>
             {(["minimumEGP", "maximumEGP"] as const).map(key => <label className={styles.field} key={key}><span className={styles.label}>{key === "minimumEGP" ? "أقل سعر محلي" : "أعلى سعر محلي"}</span><span className={styles.inputWrap}><input type="number" min="0" max="1000" step="1" value={data.settings.mansouraLocal[key]} onChange={event => { markDirty(); setData(current => current ? { ...current, settings: { ...current.settings, mansouraLocal: { ...current.settings.mansouraLocal, [key]: Number(event.target.value) } } } : current); }} /><span>جنيه</span></span></label>)}
           </div></fieldset>
@@ -124,7 +124,7 @@ export default function DeliveryPricingPage() {
             {previews.length === 0 && <p className={styles.empty}>لا توجد منطقة تطابق البحث.</p>}
           </fieldset>
         </section>
-        <div className={styles.saveBar}><div><strong>{dirty ? "تعديلات غير محفوظة" : "مسودة التسعير"}</strong><span>{dirty ? "احفظ التعديلات قبل مغادرة الصفحة." : "الحفظ لا يفعّل الأسعار على الطلبات."}</span></div><button type="button" onClick={() => void save()} disabled={busy || !dirty}>{busy ? "جارٍ الحفظ…" : "حفظ المسودة"}</button></div>
+        <div className={styles.saveBar}><div><strong>{dirty ? "تعديلات غير محفوظة" : "إعدادات التسعير"}</strong><span>{dirty ? "الحفظ قد يغير عروض أسعار الحبوب الجديدة." : "الإعدادات لا تنطبق بعد على جميع المطاعم."}</span></div><button type="button" onClick={() => void save()} disabled={busy || !dirty}>{busy ? "جارٍ الحفظ…" : "حفظ الإعدادات"}</button></div>
       </>}
     </div>
   </main>;
