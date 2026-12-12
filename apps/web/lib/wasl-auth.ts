@@ -140,9 +140,12 @@ export async function rateLimit(
 }
 export async function registerAccount(
 	data: z.infer<typeof registrationSchema>,
-	options: { adminActorId?: string } = {},
+	options: { adminActorId?: string; activateAfterReview?: boolean } = {},
 ) {
 	await ensureAuthTables();
+	if (options.activateAfterReview && (!options.adminActorId || data.role !== "courier"))
+		throw new AuthError("invalid_fields", 400);
+	const courierStatus = options.activateAfterReview ? "active" : "pending";
 	// Pre-account business records have no ownership proof: never claim them by phone alone.
 	if (data.role !== "courier") {
 		const legacy =
@@ -159,7 +162,7 @@ export async function registerAccount(
 			if (data.role === "courier") {
 				const result = await tx.execute(sql`INSERT INTO wasl_courier_accounts
      (ref, name, phone, password_hash, national_id, vehicle, governorate, zone, status, address)
-     VALUES ('CRX-' || nextval('wasl_courier_acct_seq'), ${data.name}, ${data.phone}, ${passwordHash}, ${data.nationalId || null}, ${data.vehicle}, ${data.governorate}, ${data.zone}, 'pending', ${data.address}) RETURNING ref`);
+     VALUES ('CRX-' || nextval('wasl_courier_acct_seq'), ${data.name}, ${data.phone}, ${passwordHash}, ${data.nationalId || null}, ${data.vehicle}, ${data.governorate}, ${data.zone}, ${courierStatus}, ${data.address}) RETURNING ref`);
 				courierRef = rows<{ ref: string }>(result)[0]!.ref;
 			} else {
 				const result = await tx.execute(sql`INSERT INTO wasl_entities
@@ -171,7 +174,7 @@ export async function registerAccount(
 				await tx.execute(sql`INSERT INTO wasl_accounts (id, role, entity_ref, courier_ref, name, phone, password_hash, consent_at, consent_version)
     VALUES (${randomUUID()}, ${data.role}, ${entityRef}, ${courierRef}, ${data.name}, ${data.phone}, ${passwordHash}, ${options.adminActorId ? null : new Date()}, ${options.adminActorId ? null : 'registration-v1'}) RETURNING *`);
 			if (options.adminActorId && courierRef) await tx.execute(sql`INSERT INTO wasl_courier_admin_audit(actor_id,courier_ref,action)
-    VALUES(${options.adminActorId},${courierRef},'created_pending')`);
+    VALUES(${options.adminActorId},${courierRef},${options.activateAfterReview ? 'created_active_after_review' : 'created_pending'})`);
 			return rows<Account>(result)[0]!;
 		});
 	} catch (error) {

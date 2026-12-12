@@ -140,6 +140,31 @@ describe("registration and opaque sessions against embedded PostgreSQL", () => {
       expect((await adminAction(req("admin/control",{ref:j.ref,action:"activate"},adminCookie))).status).toBe(200);
       expect((await login(req("auth/login",{role:"courier",phone:payload.phone,password:payload.password}))).status).toBe(200);
     });
+    it("lets an admin create and activate a reviewed courier atomically for immediate login", async () => {
+      const adminId="reviewing-admin";
+      await database.query("INSERT INTO wasl_accounts(id,role,name,phone,password_hash) VALUES($1,'admin','مدير','01000000099','unused')",[adminId]);
+      const adminCookie="sharefast_session="+await createSession(adminId);
+      const payload={name:"مندوب مراجَع",phone:"+201000000003",password:"test-password-very-long",governorate:"الدقهلية",zone:"المنصورة",vehicle:"moto",activateAfterReview:true};
+      expect((await adminCreateCourier(req("admin/couriers",payload))).status).toBe(401);
+      const merchant=await account();
+      expect((await adminCreateCourier(req("admin/couriers",payload,merchant.cookie))).status).toBe(403);
+      expect((await adminCreateCourier(req("admin/couriers",{...payload,activateAfterReview:"true"},adminCookie))).status).toBe(400);
+      const created=await adminCreateCourier(req("admin/couriers",payload,adminCookie));
+      expect(created.status).toBe(201);
+      const result=await created.json();
+      expect(result).toMatchObject({ok:true,pendingApproval:false});
+      expect(JSON.stringify(result)).not.toContain(payload.password);
+      const saved=(await database.query<{status:string;consent_at:string|null;phone_verified_at:string|null;password_hash:string}>("SELECT c.status,a.consent_at,a.phone_verified_at,a.password_hash FROM wasl_accounts a JOIN wasl_courier_accounts c ON c.ref=a.courier_ref WHERE c.ref=$1",[result.ref])).rows[0]!;
+      expect(saved.status).toBe("active");expect(saved.consent_at).toBeNull();expect(saved.phone_verified_at).toBeNull();expect(saved.password_hash).not.toBe(payload.password);
+      const audit=(await database.query<{action:string}>("SELECT action FROM wasl_courier_admin_audit WHERE actor_id=$1 AND courier_ref=$2",[adminId,result.ref])).rows;
+      expect(audit).toEqual([{action:"created_active_after_review"}]);
+      expect((await login(req("auth/login",{role:"courier",phone:"01000000003",password:"wrong"}))).status).toBe(401);
+      const signedIn=await login(req("auth/login",{role:"courier",phone:"01000000003",password:payload.password}));
+      expect(signedIn.status).toBe(200);expect((await (await me(req("auth/me",undefined,cookie(signedIn)))).json()).user.role).toBe("courier");
+      expect((await adminCreateCourier(req("admin/couriers",payload,adminCookie))).status).toBe(409);
+      expect((await adminAction(req("admin/control",{ref:result.ref,action:"suspend"},adminCookie))).status).toBe(200);
+      expect((await me(req("auth/me",undefined,cookie(signedIn)))).status).toBe(401);
+    });
 	it("creates a merchant and HttpOnly cookie without returning a password or token", async () => {
 		const response = await register(req("auth/register", profile));
 		expect(response.status).toBe(201);
