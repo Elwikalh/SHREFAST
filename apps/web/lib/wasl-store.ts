@@ -1,6 +1,6 @@
 import crypto from "node:crypto";
 import { hashWaslPassword, verifyWaslPassword } from "./wasl-password";
-import { sql } from "drizzle-orm";
+import { sql, type SQL } from "drizzle-orm";
 import { db } from "@el7bboB/db";
 
 // Super X (wasl) delivery-platform storage.
@@ -258,19 +258,24 @@ export async function createWaslOrder(input: {
 	total?: number;
 	readyMinutes?: number;
 	source?: string;
-}): Promise<WaslOrderRow> {
+	estimatedDistanceKm?: number;
+}, execute: (statement: SQL) => Promise<unknown> = statement => db.execute(statement)): Promise<WaslOrderRow> {
 	await ensureTables();
 	if (!Number.isSafeInteger(input.fee) || input.fee < 0 || input.fee > 1_000_000) throw new Error("invalid_fee");
 	// An explicit restaurant offer is saved unchanged, including zero. Unknown
 	// zone names do not produce a fabricated distance or pricing range.
-	const quote = Object.hasOwn(WASL_ZONES, input.merchantZone) && Object.hasOwn(WASL_ZONES, input.destZone)
-		? quoteWaslDelivery(input.merchantZone, input.destZone) : null;
+	const quote = input.source === "merchant-coordinate"
+    ? (Number.isFinite(input.estimatedDistanceKm) && input.estimatedDistanceKm! >= 0
+      ? {km: input.estimatedDistanceKm!, feeMin: null, feeMax: null}
+      : null)
+    : (Object.hasOwn(WASL_ZONES, input.merchantZone) && Object.hasOwn(WASL_ZONES, input.destZone)
+      ? quoteWaslDelivery(input.merchantZone, input.destZone) : null);
 	const fee = input.fee;
 	const readyMinutes =
 		input.readyMinutes === undefined || input.readyMinutes === null
 			? null
 			: Math.min(180, Math.max(0, Math.round(input.readyMinutes)));
-	const result = await db.execute(sql`INSERT INTO wasl_orders
+	const result = await execute(sql`INSERT INTO wasl_orders
 		(ref, merchant_name, merchant_zone, from_addr, dest_zone, to_addr, fee, fee_min, fee_max, km, pay, kind, customer_phone, customer_name, note, order_total, ready_minutes, source, status, merchant_ref, company_ref)
 		VALUES ('SX-' || nextval('wasl_order_seq'), ${input.merchant}, ${input.merchantZone}, ${input.fromAddr},
 			${input.destZone}, ${input.toAddr}, ${fee}, ${quote?.feeMin ?? null}, ${quote?.feeMax ?? null}, ${quote?.km ?? null},
