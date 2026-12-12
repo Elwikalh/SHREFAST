@@ -156,6 +156,11 @@ describe("registration and opaque sessions against embedded PostgreSQL", () => {
       expect(JSON.stringify(result)).not.toContain(payload.password);
       const saved=(await database.query<{status:string;consent_at:string|null;phone_verified_at:string|null;password_hash:string}>("SELECT c.status,a.consent_at,a.phone_verified_at,a.password_hash FROM wasl_accounts a JOIN wasl_courier_accounts c ON c.ref=a.courier_ref WHERE c.ref=$1",[result.ref])).rows[0]!;
       expect(saved.status).toBe("active");expect(saved.consent_at).toBeNull();expect(saved.phone_verified_at).toBeNull();expect(saved.password_hash).not.toBe(payload.password);
+      const directoryResponse=await admin(req("admin/control",undefined,adminCookie));
+      expect(directoryResponse.status).toBe(200);
+      const directory=await directoryResponse.json();
+      expect(directory.accounts).toEqual(expect.arrayContaining([expect.objectContaining({ref:result.ref,name:payload.name,status:"active"})]));
+      expect(JSON.stringify(directory)).not.toContain(payload.password);
       const audit=(await database.query<{action:string}>("SELECT action FROM wasl_courier_admin_audit WHERE actor_id=$1 AND courier_ref=$2",[adminId,result.ref])).rows;
       expect(audit).toEqual([{action:"created_active_after_review"}]);
       expect((await login(req("auth/login",{role:"courier",phone:"01000000003",password:"wrong"}))).status).toBe(401);

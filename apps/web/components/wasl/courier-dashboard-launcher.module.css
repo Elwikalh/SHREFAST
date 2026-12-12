@@ -1,5 +1,1 @@
-.dialog { margin: auto; width: min(680px, calc(100% - 32px)); max-height: calc(100dvh - 32px); overflow: auto; padding: 16px; border: 1px solid #d5e1e4; border-radius: 12px; background: #f7faf9; color: #163047; }
-.dialog::backdrop { background: rgb(11 31 38 / 65%); }
-.close { display: grid; place-items: center; width: 44px; height: 44px; margin-inline-start: auto; border: 1px solid #8a9da4; border-radius: 8px; background: #fff; color: #163047; font-size: 28px; cursor: pointer; }
-.close:focus-visible { outline: 3px solid #2783de; outline-offset: 2px; }
-.hint { margin: 0; padding: 0 8px 8px; color: #455d68; font-size: 14px; line-height: 1.7; }
+.wrapper :global(main[data-real-courier-view] > :not([data-courier-root])) { display: none !important; }
