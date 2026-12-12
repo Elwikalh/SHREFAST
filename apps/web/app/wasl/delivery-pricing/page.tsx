@@ -6,6 +6,7 @@ import { AlertCircle, ArrowRight, CheckCircle2, Info, MapPin, Search, SlidersHor
 import { apiFetch } from "@/lib/wasl-api";
 import type { DeliveryPricingSettings } from "@/lib/delivery-pricing-settings";
 import styles from "./pricing.module.css";
+import { pricingPlace, availableGovernorates, availableCities, locationsIn } from "@/lib/pricing-location-groups";
 
 type Data = {
   version: number;
@@ -29,6 +30,9 @@ export default function DeliveryPricingPage() {
   const [saved, setSaved] = useState(false);
   const [dirty, setDirty] = useState(false);
   const [query, setQuery] = useState("");
+  const [pickupSelection, setPickupSelection] = useState<{governorate:string;city:string}|null>(null);
+  const [destinationGov, setDestinationGov] = useState("");
+  const [destinationCity, setDestinationCity] = useState("");
 
   useEffect(() => {
     const controller = new AbortController();
@@ -43,7 +47,16 @@ export default function DeliveryPricingPage() {
     return () => controller.abort();
   }, []);
 
-  const previews = useMemo(() => data?.previews.filter(item => item.toZone.includes(query.trim())) ?? [], [data, query]);
+  const pickup = pickupSelection ?? pricingPlace(data?.fromZone ?? "المنصورة");
+  const pickupCities = availableCities(data?.pickupZones ?? [], pickup.governorate);
+  const pickupNames = locationsIn(data?.pickupZones ?? [], pickup.governorate, pickup.city);
+  const selectedPickup = data && pickupNames.includes(data.fromZone) ? data.fromZone : "";
+  const destinationNames = data?.previews.map(item => item.toZone) ?? [];
+  const destinationCities = availableCities(destinationNames, destinationGov);
+  const validDestinationCity = destinationCities.includes(destinationCity) ? destinationCity : "";
+  const previews = useMemo(() => data && selectedPickup && destinationGov && validDestinationCity
+    ? data.previews.filter(item => { const p=pricingPlace(item.toZone); return p.governorate===destinationGov && p.city===validDestinationCity && item.toZone.includes(query.trim()); })
+    : [], [data, selectedPickup, destinationGov, validDestinationCity, query]);
   function markDirty() { setSaved(false); setDirty(true); }
   function edit(field: Field, value: number) {
     markDirty();
@@ -120,11 +133,20 @@ export default function DeliveryPricingPage() {
         </section>
         <section className={styles.card} aria-labelledby="zones-heading">
           <div className={styles.cardHeading}><div><div className={styles.kicker}>03 / أسعار المناطق</div><h2 id="zones-heading">معاينة وأسعار خاصة</h2><p>فعّل سعرًا ثابتًا للمنطقة لو عايز تستثنيها من الحساب التقديري.</p></div></div>
+          <p className={styles.disclaimer}>المتاح هنا هو المناطق المسجلة حاليًا فقط، وليس دليلًا كاملًا لكل مصر. مناطق المنصورة ومحيطها التي لم تُراجع بعد تظهر تحت «تحتاج تصنيف».</p>
+          <h3>الاستلام من</h3>
           <div className={styles.controls}>
-            <label className={styles.field}><span className={styles.label}>الاستلام من</span><span className={styles.selectWrap}><MapPin size={18} aria-hidden="true" /><select value={data.fromZone} disabled={dirty || busy} onChange={event => void changePickup(event.target.value)}>{data.pickupZones.map(zone => <option key={zone} value={zone}>{zone}</option>)}</select></span></label>
-            <label className={styles.field}><span className={styles.label}>ابحث عن منطقة التسليم</span><span className={styles.searchWrap}><Search size={18} aria-hidden="true" /><input type="search" value={query} onChange={event => setQuery(event.target.value)} placeholder="اكتب اسم المنطقة" /></span></label>
+            <label className={styles.field}><span className={styles.label}>المحافظة</span><select value={pickup.governorate} disabled={dirty || busy} onChange={event => { setPickupSelection({governorate:event.target.value,city:""}); }}><option value="">اختر المحافظة</option>{availableGovernorates(data.pickupZones).map(g => <option key={g} value={g}>{g}</option>)}</select></label>
+            <label className={styles.field}><span className={styles.label}>المدينة</span><select value={pickupCities.includes(pickup.city) ? pickup.city : ""} disabled={dirty || busy || !pickup.governorate} onChange={event => { const city=event.target.value; setPickupSelection({governorate:pickup.governorate,city}); const names=locationsIn(data.pickupZones,pickup.governorate,city); if(names.length===1) void changePickup(names[0]!); }}><option value="">اختر المدينة</option>{pickupCities.map(city => <option key={city} value={city}>{city}</option>)}</select></label>
+            <label className={styles.field}><span className={styles.label}>منطقة الاستلام</span><span className={styles.selectWrap}><MapPin size={18} aria-hidden="true" /><select value={selectedPickup} disabled={dirty || busy || !pickup.city} onChange={event => { if(event.target.value) void changePickup(event.target.value); }}><option value="">اختر المنطقة</option>{pickupNames.map(zone => <option key={zone} value={zone}>{zone}</option>)}</select></span></label>
           </div>
-          <p className={styles.caption}>{dirty ? "لديك تعديلات غير محفوظة. احفظ أولًا لتغيير منطقة الاستلام. المعاينة تعرض آخر إعدادات محفوظة." : `المعاينة من ${data.fromZone} · ${previews.length} منطقة`}</p>
+          <h3>التسليم إلى</h3>
+          <div className={styles.controls}>
+            <label className={styles.field}><span className={styles.label}>المحافظة</span><select value={destinationGov} disabled={busy || !selectedPickup} onChange={event => { setDestinationGov(event.target.value); setDestinationCity(""); setQuery(""); }}><option value="">اختر المحافظة</option>{availableGovernorates(destinationNames).map(g => <option key={g} value={g}>{g}</option>)}</select></label>
+            <label className={styles.field}><span className={styles.label}>المدينة</span><select value={validDestinationCity} disabled={busy || !selectedPickup || !destinationGov} onChange={event => { setDestinationCity(event.target.value); setQuery(""); }}><option value="">اختر المدينة</option>{destinationCities.map(city => <option key={city} value={city}>{city}</option>)}</select></label>
+            <label className={styles.field}><span className={styles.label}>ابحث عن منطقة التسليم</span><span className={styles.searchWrap}><Search size={18} aria-hidden="true" /><input type="search" disabled={!validDestinationCity || !selectedPickup} value={query} onChange={event => setQuery(event.target.value)} placeholder="اكتب اسم المنطقة" /></span></label>
+          </div>
+          <p className={styles.caption}>{dirty ? "لديك تعديلات غير محفوظة. احفظ أولًا لتغيير منطقة الاستلام. المعاينة تعرض آخر إعدادات محفوظة." : !selectedPickup ? "اختر محافظة ومدينة ومنطقة الاستلام أولًا." : !validDestinationCity ? "اختر محافظة ومدينة التسليم لعرض المناطق المسجلة." : `المعاينة من ${data.fromZone} · ${previews.length} منطقة`}</p>
           <p className={styles.disclaimer}>قيم أحياء المنصورة بداية تقديرية من سجل الحبوب، وليست أسعار سوق مؤكدة أو تعديلًا لقاعدة الحبوب. المناطق البعيدة قد تزيد عن ٣٠ جنيه.</p>
           <fieldset className={styles.fieldset} disabled={busy}><legend className={styles.srOnly}>أسعار المناطق الخاصة</legend>
             <div className={styles.tableWrap}><table className={styles.table}><thead><tr><th>منطقة التسليم</th><th>المعاينة المحفوظة</th><th>سعر ثابت</th><th>القيمة بالجنيه</th></tr></thead><tbody>
@@ -135,7 +157,7 @@ export default function DeliveryPricingPage() {
                 <td data-label="القيمة بالجنيه"><input className={styles.priceInput} aria-label={"السعر الثابت لـ " + item.toZone} type="number" min="0" max="1000" step="1" disabled={!fixed} value={data.settings.zoneOverrides[pair] ?? item.feeEGP} onChange={event => { markDirty(); const value = Number(event.target.value); setData(current => current ? { ...current, settings: { ...current.settings, zoneOverrides: { ...current.settings.zoneOverrides, [pair]: value } } } : current); }} /></td>
               </tr>; })}
             </tbody></table></div>
-            {previews.length === 0 && <p className={styles.empty}>لا توجد منطقة تطابق البحث.</p>}
+            {selectedPickup && validDestinationCity && previews.length === 0 && <p className={styles.empty}>لا توجد منطقة تطابق البحث.</p>}
           </fieldset>
         </section>
         <div className={styles.saveBar}><div><strong>{dirty ? "تعديلات غير محفوظة" : "إعدادات التسعير"}</strong><span>{dirty ? "الحفظ قد يغير عروض أسعار الحبوب الجديدة." : "الإعدادات لا تنطبق بعد على جميع المطاعم."}</span></div><button type="button" onClick={() => void save()} disabled={busy || !dirty}>{busy ? "جارٍ الحفظ…" : "حفظ الإعدادات"}</button></div>
