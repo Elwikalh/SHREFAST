@@ -27,7 +27,8 @@ import {
 	POST as createOrder,
 } from "../app/api/wasl/orders/route";
 import { GET as entities } from "../app/api/wasl/entities/route";
-import { GET as admin } from "../app/api/wasl/admin/control/route";
+import { GET as admin, POST as adminAction } from "../app/api/wasl/admin/control/route";
+import { POST as adminCreateCourier } from "../app/api/wasl/admin/couriers/route";
 import { POST as assign } from "../app/api/wasl/company/assign/route";
 import { POST as advance } from "../app/api/wasl/advance/route";
 import { POST as join } from "../app/api/wasl/couriers/join/route";
@@ -67,7 +68,16 @@ async function account(overrides: Record<string, unknown> = {}) {
 		req("auth/register", { ...profile, ...overrides }),
 	);
 	expect(result.status).toBe(201);
-	return { cookie: cookie(result), user: (await result.json()).user };
+    const body = await result.json();
+    if (body.pendingApproval) {
+      const phone=String(overrides.phone || profile.phone);
+      await database.query("UPDATE wasl_courier_accounts SET status='active' WHERE phone=$1",[phone]);
+      const signedIn=await login(req("auth/login",{role:"courier",phone,password:String(overrides.password || profile.password)}));
+      expect(signedIn.status).toBe(200);
+      const session=cookie(signedIn);
+      return {cookie:session,user:(await (await me(req("auth/me",undefined,session))).json()).user};
+    }
+	return { cookie: cookie(result), user: body.user };
 }
 beforeAll(async () => {
 	runtime.execute.mockImplementation(execute);
@@ -100,6 +110,36 @@ afterAll(async () => {
 	await database.close();
 });
 describe("registration and opaque sessions against embedded PostgreSQL", () => {
+	it("keeps new self-registered couriers pending until the administrator activates them", async()=>{
+      const driver={...profile,role:"courier",phone:"01000000003"};
+      const registered=await register(req("auth/register",driver));expect(registered.status).toBe(201);
+      expect(await registered.json()).toMatchObject({ok:true,pendingApproval:true});expect(registered.headers.get("set-cookie")).toBeNull();
+      const denied=await login(req("auth/login",{role:"courier",phone:driver.phone,password:driver.password}));
+      expect(denied.status).toBe(403);expect((await denied.json()).error).toBe("courier_not_approved");
+      expect((await database.query<{status:string}>("SELECT status FROM wasl_courier_accounts WHERE phone=$1",[driver.phone])).rows[0]?.status).toBe("pending");
+      await database.query("UPDATE wasl_courier_accounts SET status='active' WHERE phone=$1",[driver.phone]);
+      expect((await login(req("auth/login",{role:"courier",phone:driver.phone,password:driver.password}))).status).toBe(200);
+    });
+    it("lets only an admin create a pending courier without forging consent or exposing the password",async()=>{
+      const adminId="admin-id";
+      await database.query("INSERT INTO wasl_accounts(id,role,name,phone,password_hash) VALUES($1,'admin','مدير','01000000099','unused')",[adminId]);
+      const adminCookie="sharefast_session="+await createSession(adminId);
+      const payload={name:"مندوب اختبار",phone:"01000000003",password:"test-password-very-long",governorate:"الدقهلية",zone:"المنصورة",address:"ميدان",vehicle:"moto"};
+      expect((await adminCreateCourier(req("admin/couriers",payload))).status).toBe(401);
+      const merchant=await account();
+      expect((await adminCreateCourier(req("admin/couriers",payload,merchant.cookie))).status).toBe(403);
+      expect((await adminCreateCourier(req("admin/couriers",payload,adminCookie,"http://evil.test"))).status).toBe(403);
+      expect((await adminCreateCourier(req("admin/couriers",{...payload,role:"admin"},adminCookie))).status).toBe(400);
+      const created=await adminCreateCourier(req("admin/couriers",payload,adminCookie));expect(created.status).toBe(201);
+      const j=await created.json();expect(j).toMatchObject({ok:true,pendingApproval:true});expect(JSON.stringify(j)).not.toContain(payload.password);
+      const saved=(await database.query<{status:string;consent_at:string|null;password_hash:string}>("SELECT c.status,a.consent_at,a.password_hash FROM wasl_accounts a JOIN wasl_courier_accounts c ON c.ref=a.courier_ref WHERE c.ref=$1",[j.ref])).rows[0]!;
+      expect(saved.status).toBe("pending");expect(saved.consent_at).toBeNull();expect(saved.password_hash).not.toBe(payload.password);
+      expect((await database.query("SELECT action FROM wasl_courier_admin_audit WHERE actor_id=$1 AND courier_ref=$2",[adminId,j.ref])).rows).toHaveLength(1);
+      expect((await adminCreateCourier(req("admin/couriers",payload,adminCookie))).status).toBe(409);
+      expect((await login(req("auth/login",{role:"courier",phone:payload.phone,password:payload.password}))).status).toBe(403);
+      expect((await adminAction(req("admin/control",{ref:j.ref,action:"activate"},adminCookie))).status).toBe(200);
+      expect((await login(req("auth/login",{role:"courier",phone:payload.phone,password:payload.password}))).status).toBe(200);
+    });
 	it("creates a merchant and HttpOnly cookie without returning a password or token", async () => {
 		const response = await register(req("auth/register", profile));
 		expect(response.status).toBe(201);

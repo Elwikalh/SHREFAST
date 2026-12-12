@@ -1,4 +1,5 @@
 "use client";
+import AdminCourierManagement from "./admin-courier-management";
 import OwnedPolicyBanner from "./owned-policy-banner";
 import DispatchQueuePanel from "./dispatch-queue-panel";
 import FreelanceDispatchPanel from "./freelance-dispatch-panel";
@@ -113,6 +114,7 @@ export default function WaslClient({ quickRequest = false }: { quickRequest?: bo
 				</div>
 			)}
       {user.role === "merchant" && <FreelanceDispatchPanel key={"dispatch:"+user.id} accountId={user.id} role="merchant" />}
+			{user.role === "admin" && <AdminCourierManagement />}
 			{user.role === "admin" && <nav className="admin-tools" aria-label="أدوات إدارة المنصة"><Link href="/wasl/delivery-pricing">إعدادات تسعيرة التوصيل</Link><Link href="/wasl/owned-restaurants">سياسة الحبوب والفروع الموثقة</Link></nav>}
 			{user.role === "merchant" && <OwnedPolicyBanner key={"policy:"+user.id} accountId={user.id} />}
 			{["admin","merchant","company"].includes(user.role) && <DispatchQueuePanel key={"queue:"+user.id} accountId={user.id} />}
