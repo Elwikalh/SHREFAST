@@ -1,14 +1,131 @@
 "use client";
-import {useEffect,useState} from "react";
+
+import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
-import {apiFetch} from "@/lib/wasl-api";
-import type {DeliveryPricingSettings} from "@/lib/delivery-pricing-settings";
-type Data={version:number;settings:DeliveryPricingSettings;fromZone:string;pickupZones:string[];previews:Array<{toZone:string;feeEGP:number;estimated:boolean}>};
-export default function DeliveryPricingPage(){
- const[data,setData]=useState<Data|null>(null),[error,setError]=useState(""),[busy,setBusy]=useState(false),[saved,setSaved]=useState(false),[dirty,setDirty]=useState(false);
- useEffect(()=>{const controller=new AbortController();apiFetch("/api/wasl/admin/delivery-pricing",{signal:controller.signal,cache:"no-store"}).then(async r=>{if(!r.ok)throw Error(r.status===403?"تعديل تسعيرة المنصة يحتاج حساب أدمن شير؛ حساب المطعم لا يملك هذه الصلاحية.":"تعذر تحميل الإعدادات.");const j=await r.json();if(j.ok)setData(j);else throw Error("تعذر تحميل الإعدادات.");}).catch(e=>{if(!controller.signal.aborted)setError(e.message)});return()=>controller.abort();},[]);
- function edit(field:keyof Omit<DeliveryPricingSettings,"zoneOverrides"|"mansouraLocal">,value:number){setSaved(false);setDirty(true);setData(x=>x?{...x,settings:{...x.settings,[field]:value}}:x);}
- async function changePickup(zone:string){if(busy||dirty)return;setBusy(true);setError("");try{const response=await apiFetch("/api/wasl/admin/delivery-pricing?fromZone="+encodeURIComponent(zone),{cache:"no-store"});const j=await response.json();if(!response.ok||!j.ok)throw Error("تعذر تحديث منطقة الاستلام");setData(j);setSaved(false);}catch(e){setError(e instanceof Error?e.message:"تعذر التحميل");}finally{setBusy(false);}}
- async function save(){if(!data||busy)return;setBusy(true);setError("");setSaved(false);try{const r=await apiFetch("/api/wasl/admin/delivery-pricing",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({expectedVersion:data.version,settings:data.settings})});const j=await r.json();if(!r.ok)throw Error(r.status===409?"الإعدادات تغيرت من جلسة أخرى. أعد تحميل الصفحة قبل الحفظ.":"تعذر حفظ الإعدادات. راجع الأرقام والصلاحية.");setData({...data,version:j.version,settings:j.settings});setSaved(true);setDirty(false);}catch(e){setError(e instanceof Error?e.message:"تعذر الحفظ");}finally{setBusy(false);}}
- return <main dir="rtl" className="portal-loading"><div style={{maxWidth:1000,width:"100%"}}><Link href="/wasl">العودة للوحة شير</Link><h1>تسعيرة التوصيل التقديرية</h1><p>أرقام البداية من معادلة شير الحالية وليست قياس طريق حقيقي. راجع إحداثيات وتغطية المناطق قبل تشغيلها. تعديل الإعدادات هنا يحفظ مسودة التسعير؛ لا يغيّر الطلبات القديمة ولا يفعّل ربط الحبوب.</p>{error&&<p role="alert">{error}</p>}{saved&&<p role="status">تم حفظ مسودة الإعدادات. أعد تحميل الصفحة لتحديث المعاينة.</p>}{data&&<><fieldset disabled={busy}><legend>المعادلة الافتراضية</legend><label>منطقة الاستلام للمعاينة <select value={data.fromZone} disabled={dirty||busy} onChange={e=>void changePickup(e.target.value)}>{data.pickupZones.map(zone=><option key={zone} value={zone}>{zone}</option>)}</select></label>{dirty&&<p>تعديلات غير محفوظة. احفظ قبل تغيير منطقة الاستلام؛ المعاينة تعرض آخر إعدادات محفوظة.</p>}{([{key:"baseEGP",label:"الأساس بالجنيه",step:0.5,max:1000,min:0},{key:"perKmEGP",label:"جنيه لكل كم",step:0.5,max:100,min:0},{key:"minimumEGP",label:"الحد الأدنى",step:1,max:1000,min:0},{key:"roadFactor",label:"معامل تقدير الطريق",step:0.1,max:3,min:1}] as const).map(f=><label key={f.key} style={{display:"block",margin:12}}>{f.label} <input aria-label={f.label} type="number" min={f.min} max={f.max} step={f.step} value={data.settings[f.key]} onChange={e=>edit(f.key,Number(e.target.value))}/></label>)}<label>تقريب السعر <select value={data.settings.roundStepEGP} onChange={e=>edit("roundStepEGP",Number(e.target.value))}>{[1,5,10].map(n=><option key={n} value={n}>{n} جنيه</option>)}</select></label><h2>نطاق المنصورة المحلي التجريبي</h2><p>15–30 جنيه افتراضيًا للمنصورة → المنصورة فقط. ليس تعريفة معتمدة لكل الأحياء أو للخارج، والسعر الخاص للمسار يتقدم على النطاق. أجر المندوب لم يتغير.</p>{(["minimumEGP","maximumEGP"] as const).map(key=><label key={key}>{key==="minimumEGP"?"أقل سعر محلي":"أعلى سعر محلي"}<input type="number" min="0" max="1000" step="1" value={data.settings.mansouraLocal[key]} onChange={e=>{setDirty(true);setSaved(false);setData(x=>x?{...x,settings:{...x.settings,mansouraLocal:{...x.settings.mansouraLocal,[key]:Number(e.target.value)}}}:x)}}/></label>)}<h2>أسعار خاصة للمناطق</h2><p>تُستخدم المعادلة تلقائيًا ما لم تفعّل سعرًا ثابتًا. قائمة أحياء المنصورة من سجل الحبوب كقيم بداية تقديرية، وليست أسعار السوق المؤكدة أو تعديلات قاعدة الحبوب الحالية. المناطق البعيدة قد تزيد عن 30 جنيه.</p><div style={{overflowX:"auto"}}><table><thead><tr><th>المنطقة</th><th>المعاينة المحفوظة من {data.fromZone}</th><th>سعر ثابت</th><th>القيمة</th></tr></thead><tbody>{data.previews.map(p=>{const pair=data.fromZone+"|"+p.toZone;const fixed=Object.hasOwn(data.settings.zoneOverrides,pair);return <tr key={p.toZone}><td>{p.toZone}</td><td>{p.feeEGP} ج · {p.estimated?"تقديري":"ثابت"}</td><td><input aria-label={"سعر ثابت "+p.toZone} type="checkbox" checked={fixed} onChange={e=>{setSaved(false);setDirty(true);setData(x=>{if(!x)return x;const overrides={...x.settings.zoneOverrides};if(e.target.checked)overrides[pair]=p.feeEGP;else delete overrides[pair];return{...x,settings:{...x.settings,zoneOverrides:overrides}}})}}/></td><td><input aria-label={"سعر "+p.toZone} type="number" min="0" max="1000" step="1" disabled={!fixed} value={data.settings.zoneOverrides[pair]??p.feeEGP} onChange={e=>{setSaved(false);setDirty(true);setData(x=>x?{...x,settings:{...x.settings,zoneOverrides:{...x.settings.zoneOverrides,[pair]:Number(e.target.value)}}}:x)}}/></td></tr>})}</tbody></table></div><button type="button" onClick={save} disabled={busy}>{busy?"جارٍ الحفظ…":"حفظ مسودة التسعير"}</button></fieldset></>}</div></main>;
+import { AlertCircle, ArrowRight, CheckCircle2, Info, MapPin, Search, SlidersHorizontal } from "lucide-react";
+import { apiFetch } from "@/lib/wasl-api";
+import type { DeliveryPricingSettings } from "@/lib/delivery-pricing-settings";
+import styles from "./pricing.module.css";
+
+type Data = {
+  version: number;
+  settings: DeliveryPricingSettings;
+  fromZone: string;
+  pickupZones: string[];
+  previews: Array<{ toZone: string; feeEGP: number; estimated: boolean }>;
+};
+type Field = keyof Omit<DeliveryPricingSettings, "zoneOverrides" | "mansouraLocal">;
+const fields: Array<{ key: Exclude<Field, "roundStepEGP">; label: string; hint: string; unit: string; step: number; min: number; max: number }> = [
+  { key: "baseEGP", label: "سعر البداية", hint: "المبلغ الأساسي قبل حساب المسافة", unit: "جنيه", step: 0.5, min: 0, max: 1000 },
+  { key: "perKmEGP", label: "سعر الكيلومتر", hint: "المبلغ المضاف لكل كيلومتر تقديري", unit: "جنيه / كم", step: 0.5, min: 0, max: 100 },
+  { key: "minimumEGP", label: "الحد الأدنى", hint: "أقل قيمة للتوصيل خارج النطاق المحلي", unit: "جنيه", step: 1, min: 0, max: 1000 },
+  { key: "roadFactor", label: "معامل الطريق", hint: "معامل لتقدير طول الطريق، وليس قياسًا مباشرًا", unit: "مرة", step: 0.1, min: 1, max: 3 },
+];
+
+export default function DeliveryPricingPage() {
+  const [data, setData] = useState<Data | null>(null);
+  const [error, setError] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [saved, setSaved] = useState(false);
+  const [dirty, setDirty] = useState(false);
+  const [query, setQuery] = useState("");
+
+  useEffect(() => {
+    const controller = new AbortController();
+    apiFetch("/api/wasl/admin/delivery-pricing", { signal: controller.signal, cache: "no-store" })
+      .then(async response => {
+        if (!response.ok) throw Error(response.status === 403 ? "تعديل التسعيرة يحتاج حساب أدمن شير. سجل الدخول بحساب الأدمن." : "تعذر تحميل إعدادات التسعير. حاول تحديث الصفحة.");
+        const result = await response.json();
+        if (!result.ok) throw Error("تعذر تحميل إعدادات التسعير.");
+        setData(result);
+      })
+      .catch(reason => { if (!controller.signal.aborted) setError(reason.message); });
+    return () => controller.abort();
+  }, []);
+
+  const previews = useMemo(() => data?.previews.filter(item => item.toZone.includes(query.trim())) ?? [], [data, query]);
+  function markDirty() { setSaved(false); setDirty(true); }
+  function edit(field: Field, value: number) {
+    markDirty();
+    setData(current => current ? { ...current, settings: { ...current.settings, [field]: value } } : current);
+  }
+  async function changePickup(zone: string) {
+    if (busy || dirty) return;
+    setBusy(true); setError("");
+    try {
+      const response = await apiFetch("/api/wasl/admin/delivery-pricing?fromZone=" + encodeURIComponent(zone), { cache: "no-store" });
+      const result = await response.json();
+      if (!response.ok || !result.ok) throw Error("تعذر تحديث منطقة الاستلام.");
+      setData(result); setSaved(false); setQuery("");
+    } catch (reason) { setError(reason instanceof Error ? reason.message : "تعذر التحميل."); }
+    finally { setBusy(false); }
+  }
+  async function save() {
+    if (!data || busy || !dirty) return;
+    setBusy(true); setError(""); setSaved(false);
+    try {
+      const response = await apiFetch("/api/wasl/admin/delivery-pricing", {
+        method: "POST", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ expectedVersion: data.version, settings: data.settings }),
+      });
+      const result = await response.json();
+      if (!response.ok || !result.ok) throw Error(response.status === 409 ? "الإعدادات اتغيرت من جلسة أخرى. أعد تحميل الصفحة قبل الحفظ." : "تعذر حفظ الإعدادات. راجع القيم والصلاحيات وحاول مرة أخرى.");
+      setData({ ...data, version: result.version, settings: result.settings });
+      setSaved(true); setDirty(false);
+    } catch (reason) { setError(reason instanceof Error ? reason.message : "تعذر الحفظ."); }
+    finally { setBusy(false); }
+  }
+
+  return <main className={styles.page} dir="rtl">
+    <div className={styles.shell}>
+      <header className={styles.header}>
+        <div><Link className={styles.back} href="/wasl"><ArrowRight size={18} aria-hidden="true" /> العودة للوحة شير</Link>
+          <div className={styles.eyebrow}><SlidersHorizontal size={16} aria-hidden="true" /> إعدادات التشغيل</div>
+          <h1>تسعيرة التوصيل</h1><p className={styles.intro}>راجع طريقة حساب السعر وحدد أسعارًا خاصة للمناطق عند الحاجة.</p>
+        </div><span className={styles.draft}>مسودة تسعير</span>
+      </header>
+      <div className={styles.notice} role="note"><Info size={20} aria-hidden="true" /><p><strong>للمراجعة فقط.</strong> الإعدادات تحفظ مسودة ومعاينة تقديرية، وليست قياس طريق فعليًا. لا تغيّر الطلبات القديمة ولا تفعّل ربط الحبوب.</p></div>
+      {error && <div className={styles.error} role="alert"><AlertCircle size={20} aria-hidden="true" /><span>{error}</span></div>}
+      {saved && <div className={styles.success} role="status"><CheckCircle2 size={20} aria-hidden="true" /><span>اتحفظت المسودة. أعد تحميل الصفحة لتحديث الأسعار في المعاينة.</span></div>}
+      {!data && !error && <div className={styles.loading} role="status">جارٍ تحميل إعدادات التسعير…</div>}
+      {data && <>
+        <section className={styles.card} aria-labelledby="formula-heading">
+          <div className={styles.cardHeading}><div><div className={styles.kicker}>01 / الإعدادات الأساسية</div><h2 id="formula-heading">معادلة التسعير</h2><p>تُستخدم لحساب السعر التقديري للمناطق التي ليس لها سعر ثابت.</p></div></div>
+          <fieldset className={styles.fieldset} disabled={busy}><legend className={styles.srOnly}>معادلة التسعير</legend>
+            <div className={styles.fields}>
+              {fields.map(field => <label className={styles.field} key={field.key}><span className={styles.label}>{field.label}</span><span className={styles.inputWrap}><input aria-label={field.label} type="number" min={field.min} max={field.max} step={field.step} value={data.settings[field.key]} onChange={event => edit(field.key, Number(event.target.value))} /><span>{field.unit}</span></span><small>{field.hint}</small></label>)}
+              <label className={styles.field}><span className={styles.label}>تقريب السعر</span><select value={data.settings.roundStepEGP} onChange={event => edit("roundStepEGP", Number(event.target.value))}>{[1,5,10].map(n => <option key={n} value={n}>{n} جنيه</option>)}</select><small>تقريب السعر لأقرب قيمة مختارة</small></label>
+            </div>
+          </fieldset>
+        </section>
+        <section className={styles.card} aria-labelledby="local-heading">
+          <div className={styles.cardHeading}><div><div className={styles.kicker}>02 / نطاق محلي</div><h2 id="local-heading">المنصورة إلى المنصورة</h2><p>نطاق تجريبي محلي؛ لا يُعد تعريفة معتمدة لكل الأحياء أو المناطق خارج المنصورة. السعر الثابت للمسار له الأولوية، وأجر المندوب لم يتغير.</p></div><span className={styles.trial}>تجريبي</span></div>
+          <fieldset className={styles.fieldset} disabled={busy}><legend className={styles.srOnly}>نطاق المنصورة المحلي</legend><div className={styles.localFields}>
+            {(["minimumEGP", "maximumEGP"] as const).map(key => <label className={styles.field} key={key}><span className={styles.label}>{key === "minimumEGP" ? "أقل سعر محلي" : "أعلى سعر محلي"}</span><span className={styles.inputWrap}><input type="number" min="0" max="1000" step="1" value={data.settings.mansouraLocal[key]} onChange={event => { markDirty(); setData(current => current ? { ...current, settings: { ...current.settings, mansouraLocal: { ...current.settings.mansouraLocal, [key]: Number(event.target.value) } } } : current); }} /><span>جنيه</span></span></label>)}
+          </div></fieldset>
+        </section>
+        <section className={styles.card} aria-labelledby="zones-heading">
+          <div className={styles.cardHeading}><div><div className={styles.kicker}>03 / أسعار المناطق</div><h2 id="zones-heading">معاينة وأسعار خاصة</h2><p>فعّل سعرًا ثابتًا للمنطقة لو عايز تستثنيها من الحساب التقديري.</p></div></div>
+          <div className={styles.controls}>
+            <label className={styles.field}><span className={styles.label}>الاستلام من</span><span className={styles.selectWrap}><MapPin size={18} aria-hidden="true" /><select value={data.fromZone} disabled={dirty || busy} onChange={event => void changePickup(event.target.value)}>{data.pickupZones.map(zone => <option key={zone} value={zone}>{zone}</option>)}</select></span></label>
+            <label className={styles.field}><span className={styles.label}>ابحث عن منطقة التسليم</span><span className={styles.searchWrap}><Search size={18} aria-hidden="true" /><input type="search" value={query} onChange={event => setQuery(event.target.value)} placeholder="اكتب اسم المنطقة" /></span></label>
+          </div>
+          <p className={styles.caption}>{dirty ? "لديك تعديلات غير محفوظة. احفظ أولًا لتغيير منطقة الاستلام. المعاينة تعرض آخر إعدادات محفوظة." : `المعاينة من ${data.fromZone} · ${previews.length} منطقة`}</p>
+          <p className={styles.disclaimer}>قيم أحياء المنصورة بداية تقديرية من سجل الحبوب، وليست أسعار سوق مؤكدة أو تعديلًا لقاعدة الحبوب. المناطق البعيدة قد تزيد عن ٣٠ جنيه.</p>
+          <fieldset className={styles.fieldset} disabled={busy}><legend className={styles.srOnly}>أسعار المناطق الخاصة</legend>
+            <div className={styles.tableWrap}><table className={styles.table}><thead><tr><th>منطقة التسليم</th><th>المعاينة المحفوظة</th><th>سعر ثابت</th><th>القيمة بالجنيه</th></tr></thead><tbody>
+              {previews.map(item => { const pair = data.fromZone + "|" + item.toZone; const fixed = Object.hasOwn(data.settings.zoneOverrides, pair); return <tr key={item.toZone}>
+                <td data-label="منطقة التسليم"><strong>{item.toZone}</strong></td>
+                <td data-label="المعاينة المحفوظة"><span className={styles.price}>{item.feeEGP} ج</span><span className={styles.priceType}>{item.estimated ? "تقديري" : "ثابت"}</span></td>
+                <td data-label="سعر ثابت"><label className={styles.check}><input aria-label={"تفعيل سعر ثابت لـ " + item.toZone} type="checkbox" checked={fixed} onChange={event => { const checked = event.target.checked; markDirty(); setData(current => { if (!current) return current; const overrides = { ...current.settings.zoneOverrides }; if (checked) overrides[pair] = item.feeEGP; else delete overrides[pair]; return { ...current, settings: { ...current.settings, zoneOverrides: overrides } }; }); }} /><span>{fixed ? "مفعّل" : "غير مفعّل"}</span></label></td>
+                <td data-label="القيمة بالجنيه"><input className={styles.priceInput} aria-label={"السعر الثابت لـ " + item.toZone} type="number" min="0" max="1000" step="1" disabled={!fixed} value={data.settings.zoneOverrides[pair] ?? item.feeEGP} onChange={event => { markDirty(); const value = Number(event.target.value); setData(current => current ? { ...current, settings: { ...current.settings, zoneOverrides: { ...current.settings.zoneOverrides, [pair]: value } } } : current); }} /></td>
+              </tr>; })}
+            </tbody></table></div>
+            {previews.length === 0 && <p className={styles.empty}>لا توجد منطقة تطابق البحث.</p>}
+          </fieldset>
+        </section>
+        <div className={styles.saveBar}><div><strong>{dirty ? "تعديلات غير محفوظة" : "مسودة التسعير"}</strong><span>{dirty ? "احفظ التعديلات قبل مغادرة الصفحة." : "الحفظ لا يفعّل الأسعار على الطلبات."}</span></div><button type="button" onClick={() => void save()} disabled={busy || !dirty}>{busy ? "جارٍ الحفظ…" : "حفظ المسودة"}</button></div>
+      </>}
+    </div>
+  </main>;
 }
