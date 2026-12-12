@@ -44,6 +44,7 @@ const roles = [
 	},
 ] as const;
 const messages: Record<string, string> = {
+ courier_not_approved: "حساب المندوب في انتظار مراجعة الإدارة أو موقوف. تواصل مع إدارة شير فاست.",
 	account_exists:
 		"يوجد حساب مسجل بهذا الرقم ونوع الحساب. استخدم تسجيل الدخول بدل إعادة التسجيل.",
 	legacy_account_requires_verification:
@@ -182,6 +183,11 @@ export default function AuthForm({
 				setError(messages[data.error] || "تعذر إتمام الطلب. حاول مرة أخرى.");
 				return;
 			}
+			if (data.pendingApproval) {
+                setFields(previous => ({ ...previous, password: "", confirmPassword: "" }));
+                setError("تم تسجيل بياناتك. الحساب في انتظار مراجعة الإدارة قبل تفعيل العمل؛ تواصل مع الإدارة.");
+                return;
+            }
 			// Session is in an HttpOnly cookie. Never persist credentials or a token in localStorage.
 			router.replace(requestIntent && role === "merchant" ? "/request" : "/wasl");
 			router.refresh();

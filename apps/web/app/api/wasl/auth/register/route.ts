@@ -26,6 +26,10 @@ export async function POST(request: Request) {
 			);
 		await rateLimit(request, "register", parsed.data.phone);
 		const account = await registerAccount(parsed.data);
+		if (account.role === "courier") return NextResponse.json(
+			{ ok: true, pendingApproval: true },
+			{ status: 201, headers: { "Cache-Control": "no-store" } },
+		);
 		const token = await createSession(account.id);
 		const response = NextResponse.json(
 			{
