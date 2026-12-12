@@ -141,7 +141,7 @@ export async function freelanceOffers(user: Principal) {
   return {available:true,busy:false,offers:offers.map(o=>{
     const estimate=bridgePreparationEstimate(o.bridge_kind,o.bridge_preparation);
     return {ref:o.ref,merchantName:o.merchant_name,pickupZone:o.merchant_zone,
-      destinationZone:o.dest_zone,feeEGP:o.fee,readyMinutes:o.ready_minutes ?? estimate.suppliedMinutes,
+      destinationZone:o.dest_zone,feeEGP:o.fee,readyMinutes:o.bridge_kind === "food" ? null : o.ready_minutes ?? estimate.suppliedMinutes,
       defaultPreparationRange:estimate.defaultRange,preparationNeedsReview:estimate.needsReview,
       createdAt:new Date(o.created_at).toISOString(),restaurantPriority:o.priority===1,
       readyAt:o.ready_at?new Date(o.ready_at).toISOString():null};
