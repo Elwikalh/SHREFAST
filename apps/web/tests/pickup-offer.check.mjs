@@ -1,0 +1,4 @@
+import test from "node:test";import assert from "node:assert/strict";import {readFileSync} from "node:fs";
+const read=p=>readFileSync(new URL("../"+p,import.meta.url),"utf8");
+test("pickup address is restricted to the configured signed bridge merchant",()=>{const s=read("lib/freelance-dispatch.ts");assert.match(s,/bl.order_ref IS NOT NULL AND o.source='el7bbob' AND o.merchant_ref=\$\{process.env.SHAREFAST_EL7BBOB_MERCHANT_REF \|\| ""\}/);assert.match(s,/THEN NULLIF\(btrim\(o.from_addr\),''\) ELSE NULL END AS pickup_address/);assert.doesNotMatch(s,/o\.(to_addr|customer_name|customer_phone|note)/)});
+test("both offer card layouts show pickup address with zone fallback",()=>{const s=read("components/wasl/freelance-dispatch-panel.tsx");assert.equal((s.match(/o.pickupAddress \|\| o.pickupZone/g)||[]).length,2)});
