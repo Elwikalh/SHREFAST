@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import {readFileSync} from "node:fs";
 import {createHash} from "node:crypto";
 test("legacy portal remains byte-identical outside the reviewed single-switch UI adapters",()=>{
- let s=readFileSync(new URL("../components/wasl/portal.jsx",import.meta.url),"utf8");
+ let s=readFileSync(new URL("../components/wasl/portal (1).jsx",import.meta.url),"utf8");
  // Normalize the separately tested courier account UI changes before this legacy guard.
  assert.ok(s.includes("\t\t\t\t\t\t\t\t\t\t\t\t\t\t\t\t\t\t(x.required || !y) && (0, p.jsx)(\"span\", {\n")); s=s.replace("\t\t\t\t\t\t\t\t\t\t\t\t\t\t\t\t\t\t(x.required || !y) && (0, p.jsx)(\"span\", {\n", "\t\t\t\t\t\t\t\t\t\t\t\t\t\t\t\t\t\t(0, p.jsx)(\"span\", {\n");
  assert.ok(s.includes("\t\t\t\t\t\t\t\t\t\t\t\t\t\t\t\t\t\t\t\t\t: null\n")); s=s.replace("\t\t\t\t\t\t\t\t\t\t\t\t\t\t\t\t\t\t\t\t\t: null\n", "\t\t\t\t\t\t\t\t\t\t\t\t\t\t\t\t\t\t\t\t\t: \"العمل مجاني حاليًا\"\n");

@@ -2,7 +2,7 @@ import {readFileSync} from 'node:fs';
 import {resolve} from 'node:path';
 import {expect,it} from 'vitest';
 it('uses one order submission and waits for confirmation before navigation',()=>{
- const source=readFileSync(resolve(process.cwd(),'components/wasl/portal.jsx'),'utf8');
+ const source=readFileSync(resolve(process.cwd(),'components/wasl/portal (1).jsx'),'utf8');
  const begin=source.indexOf('Be = async () => {');
  const end=source.indexOf('\n\t\treturn (0, d.jsxs)',begin);
  expect(begin).toBeGreaterThan(0);expect(end).toBeGreaterThan(begin);

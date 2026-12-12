@@ -6,7 +6,7 @@ export default defineConfig([
 	...nextVitals,
 	...nextTypescript,
 	{
-		files: ["components/wasl/portal.jsx"],
+		files: ["components/wasl/portal.jsx", "components/wasl/portal (1).jsx"],
 		languageOptions: { globals: globals.browser },
 		rules: {
 			// The recovered legacy portal will be converted incrementally; keep undefined-reference checks active.
