@@ -229,3 +229,19 @@ it("locks manual standalone price and rejects food or altered fees", async () =>
   await expect(issueBridgeQuote("MAIN", "ميدان مشعل", "restaurant", "food", 37)).rejects.toMatchObject({code:"invalid_fields"});
   await transaction(tx => claimBridgeQuote(tx,e,"restaurant"));
 });
+
+it("applies a configured peak to new tariff quotes, never to manual offers or an existing snapshot", async () => {
+  const parts = new Intl.DateTimeFormat("en-GB", {timeZone:"Africa/Cairo",hour:"2-digit",minute:"2-digit",hourCycle:"h23"}).formatToParts(new Date());
+  const minute = Number(parts.find(p => p.type === "hour")!.value) * 60 + Number(parts.find(p => p.type === "minute")!.value);
+  const clock = (n:number) => `${String(Math.floor((n+1440)%1440/60)).padStart(2,"0")}:${String((n+1440)%60).padStart(2,"0")}`;
+  const before = await issueBridgeQuote("MAIN", "ميدان مشعل", "restaurant");
+  await saveDeliveryPricing({...DEFAULT_DELIVERY_PRICING,peakRule:{enabled:true,start:clock(minute-2),end:clock(minute+3),percent:20}},0,"admin-test");
+  const food = await issueBridgeQuote("MAIN", "ميدان مشعل", "restaurant");
+  const recommended = await issueBridgeQuote("MAIN", "ميدان مشعل", "restaurant", "standalone");
+  const manual = await issueBridgeQuote("MAIN", "ميدان مشعل", "restaurant", "standalone", 7);
+  expect(food.feeEGP).toBe(18);
+  expect(recommended.feeEGP).toBe(18);
+  expect(manual.feeEGP).toBe(7);
+  expect((await readBridgeQuote(before.id, "restaurant")).feeEGP).toBe(15);
+  expect((await readBridgeQuote(food.id, "restaurant")).feeEGP).toBe(18);
+});

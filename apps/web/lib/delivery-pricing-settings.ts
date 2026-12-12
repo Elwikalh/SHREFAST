@@ -1,18 +1,21 @@
+import { applyPeakPricing, validatePeakPricingRule, type PeakPricingRule } from "./peak-pricing";
 import {MANSOURA_AREA_DEFAULTS} from "./mansoura-pricing-areas";
 import { sql } from "drizzle-orm";
 import { db } from "@el7bboB/db";
 import { WASL_ZONES } from "./wasl-store";
 const rows=<T>(r:unknown):T[]=>Array.isArray(r)?r as T[]:(r as {rows?:T[]}).rows||[];
-export type DeliveryPricingSettings={baseEGP:number;perKmEGP:number;minimumEGP:number;roadFactor:number;roundStepEGP:number;mansouraLocal:{minimumEGP:number;maximumEGP:number};zoneOverrides:Record<string,number>};
-export const DEFAULT_DELIVERY_PRICING:DeliveryPricingSettings={baseEGP:15,perKmEGP:2.5,minimumEGP:25,roadFactor:1.3,roundStepEGP:5,mansouraLocal:{minimumEGP:15,maximumEGP:30},zoneOverrides:{}};
+export type DeliveryPricingSettings={baseEGP:number;perKmEGP:number;minimumEGP:number;roadFactor:number;roundStepEGP:number;mansouraLocal:{minimumEGP:number;maximumEGP:number};zoneOverrides:Record<string,number>;peakRule:PeakPricingRule|null};
+export const DEFAULT_DELIVERY_PRICING:DeliveryPricingSettings={baseEGP:15,perKmEGP:2.5,minimumEGP:25,roadFactor:1.3,roundStepEGP:5,mansouraLocal:{minimumEGP:15,maximumEGP:30},zoneOverrides:{},peakRule:null};
 const bounded=(x:unknown,lo:number,hi:number)=>typeof x==="number"&&Number.isFinite(x)&&x>=lo&&x<=hi;
 export function parseDeliveryPricing(value:unknown):DeliveryPricingSettings {
  if(!value||typeof value!=="object"||Array.isArray(value))throw Error("invalid_pricing");const v=value as Record<string,unknown>;
- if(Object.keys(v).some(k=>!["baseEGP","minimumEGP","perKmEGP","roadFactor","roundStepEGP","zoneOverrides","mansouraLocal"].includes(k))||!bounded(v.baseEGP,0,1000)||!bounded(v.perKmEGP,0,100)||!bounded(v.minimumEGP,0,1000)||!Number.isSafeInteger(v.minimumEGP)||!bounded(v.roadFactor,1,3)||![1,5,10].includes(v.roundStepEGP as number)||!v.zoneOverrides||typeof v.zoneOverrides!=="object"||Array.isArray(v.zoneOverrides))throw Error("invalid_pricing");
+ if(Object.keys(v).some(k=>!["baseEGP","minimumEGP","perKmEGP","roadFactor","roundStepEGP","zoneOverrides","mansouraLocal","peakRule"].includes(k))||!bounded(v.baseEGP,0,1000)||!bounded(v.perKmEGP,0,100)||!bounded(v.minimumEGP,0,1000)||!Number.isSafeInteger(v.minimumEGP)||!bounded(v.roadFactor,1,3)||![1,5,10].includes(v.roundStepEGP as number)||!v.zoneOverrides||typeof v.zoneOverrides!=="object"||Array.isArray(v.zoneOverrides))throw Error("invalid_pricing");
  const local=(v.mansouraLocal===undefined?{minimumEGP:15,maximumEGP:30}:v.mansouraLocal) as Record<string,unknown>;
  if(!local||typeof local!=="object"||Array.isArray(local)||Object.keys(local).sort().join(",")!=="maximumEGP,minimumEGP"||!Number.isSafeInteger(local.minimumEGP)||!Number.isSafeInteger(local.maximumEGP)||!bounded(local.minimumEGP,0,1000)||!bounded(local.maximumEGP,0,1000)||(local.minimumEGP as number)>(local.maximumEGP as number))throw Error("invalid_pricing");
  for(const [pair,fee]of Object.entries(v.zoneOverrides)){const zones=pair.split("|");if(zones.length!==2||zones[0]===undefined||zones[1]===undefined||!Object.hasOwn(WASL_ZONES,zones[0])||(!Object.hasOwn(WASL_ZONES,zones[1])&&!(zones[0]==="المنصورة"&&Object.hasOwn(MANSOURA_AREA_DEFAULTS,zones[1])))||!Number.isSafeInteger(fee)||!bounded(fee,0,1000))throw Error("invalid_pricing");}
- return {baseEGP:v.baseEGP as number,perKmEGP:v.perKmEGP as number,minimumEGP:v.minimumEGP as number,roadFactor:v.roadFactor as number,roundStepEGP:v.roundStepEGP as number,mansouraLocal:{minimumEGP:local.minimumEGP as number,maximumEGP:local.maximumEGP as number},zoneOverrides:{...v.zoneOverrides as Record<string,number>}};
+ let peakRule:PeakPricingRule|null=null;
+ if(v.peakRule!==undefined && v.peakRule!==null){try{peakRule=validatePeakPricingRule(v.peakRule);}catch{throw Error("invalid_pricing");}}
+ return {peakRule,baseEGP:v.baseEGP as number,perKmEGP:v.perKmEGP as number,minimumEGP:v.minimumEGP as number,roadFactor:v.roadFactor as number,roundStepEGP:v.roundStepEGP as number,mansouraLocal:{minimumEGP:local.minimumEGP as number,maximumEGP:local.maximumEGP as number},zoneOverrides:{...v.zoneOverrides as Record<string,number>}};
 }
 export function previewDeliveryQuote(config:DeliveryPricingSettings,fromZone:string,toZone:string){
  const area=Object.hasOwn(MANSOURA_AREA_DEFAULTS,toZone)?MANSOURA_AREA_DEFAULTS[toZone]:undefined;
@@ -32,6 +35,9 @@ export function previewDeliveryQuote(config:DeliveryPricingSettings,fromZone:str
  const pair=fromZone+"|"+toZone;const override=Object.hasOwn(config.zoneOverrides,pair)?config.zoneOverrides[pair]:undefined;
  const fee=override??Math.max(feeMin,Math.min(feeMax,Math.round((feeMin+feeMax)/(2*config.roundStepEGP))*config.roundStepEGP));
  return{fromZone,toZone,km,feeEGP:fee,feeMinEGP:override??feeMin,feeMaxEGP:override??feeMax,estimated:override===undefined,provisionalLocalRange:local&&override===undefined};
+}
+export function liveDeliveryFee(settings:DeliveryPricingSettings, baseEGP:number, at:Date):number {
+ return settings.peakRule ? applyPeakPricing(baseEGP, settings.peakRule, at) : baseEGP;
 }
 let ensured:Promise<void>|null=null;
 export function ensureDeliveryPricing(){if(!ensured)ensured=(async()=>{
