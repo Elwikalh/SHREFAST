@@ -1,0 +1,12 @@
+import {beforeEach,expect,it,vi} from "vitest";
+const f=vi.hoisted(()=>({auth:vi.fn(),get:vi.fn(),load:vi.fn()}));
+vi.mock("@/lib/wasl-access",()=>({authorizeWasl:f.auth}));
+vi.mock("@/lib/merchant-pickup-location",()=>({getMerchantPickup:f.get}));
+vi.mock("@/lib/delivery-pricing-settings",()=>({loadDeliveryPricing:f.load}));
+import {POST} from "../app/api/wasl/merchant/coordinate-quote/route";
+const url="https://example.test/api/wasl/merchant/coordinate-quote";
+const request=(body:unknown)=>new Request(url,{method:"POST",body:JSON.stringify(body)});
+beforeEach(()=>{vi.clearAllMocks();f.auth.mockResolvedValue({role:"merchant",ref:"actual"});f.get.mockResolvedValue({latitude:31.03637,longitude:31.38069});f.load.mockResolvedValue({version:7,settings:{baseEGP:15,perKmEGP:2.5,minimumEGP:25,roadFactor:1.3,roundStepEGP:5,peakRule:null}});});
+it("quotes from the signed-in restaurant point, not a supplied origin",async()=>{const r=await POST(request({latitude:31.0539,longitude:31.37787}));expect(r.status).toBe(200);expect(r.headers.get("cache-control")).toContain("no-store");expect(f.get).toHaveBeenCalledWith("actual");expect((await r.json()).quote).toMatchObject({feeEGP:25,pricingVersion:7,distanceMethod:"straight_line_with_road_factor"});expect((await POST(request({latitude:31,longitude:31,from:{latitude:1,longitude:1}}))).status).toBe(400);});
+it("fails closed when pickup is absent or coordinates are invalid",async()=>{f.get.mockResolvedValue(null);expect((await POST(request({latitude:31,longitude:31}))).status).toBe(409);expect(f.load).not.toHaveBeenCalled();expect((await POST(request({latitude:190,longitude:31}))).status).toBe(400);});
+it("does not expose quotes to other accounts",async()=>{f.auth.mockResolvedValue({role:"courier",ref:"c"});expect((await POST(request({latitude:31,longitude:31}))).status).toBe(403);expect(f.get).not.toHaveBeenCalled();});
