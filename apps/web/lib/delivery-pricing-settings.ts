@@ -12,10 +12,17 @@ export function parseDeliveryPricing(value:unknown):DeliveryPricingSettings {
  if(Object.keys(v).some(k=>!["baseEGP","minimumEGP","perKmEGP","roadFactor","roundStepEGP","zoneOverrides","mansouraLocal","peakRule"].includes(k))||!bounded(v.baseEGP,0,1000)||!bounded(v.perKmEGP,0,100)||!bounded(v.minimumEGP,0,1000)||!Number.isSafeInteger(v.minimumEGP)||!bounded(v.roadFactor,1,3)||![1,5,10].includes(v.roundStepEGP as number)||!v.zoneOverrides||typeof v.zoneOverrides!=="object"||Array.isArray(v.zoneOverrides))throw Error("invalid_pricing");
  const local=(v.mansouraLocal===undefined?{minimumEGP:15,maximumEGP:30}:v.mansouraLocal) as Record<string,unknown>;
  if(!local||typeof local!=="object"||Array.isArray(local)||Object.keys(local).sort().join(",")!=="maximumEGP,minimumEGP"||!Number.isSafeInteger(local.minimumEGP)||!Number.isSafeInteger(local.maximumEGP)||!bounded(local.minimumEGP,0,1000)||!bounded(local.maximumEGP,0,1000)||(local.minimumEGP as number)>(local.maximumEGP as number))throw Error("invalid_pricing");
- for(const [pair,fee]of Object.entries(v.zoneOverrides)){const zones=pair.split("|");if(zones.length!==2||zones[0]===undefined||zones[1]===undefined||!Object.hasOwn(WASL_ZONES,zones[0])||(!Object.hasOwn(WASL_ZONES,zones[1])&&!(zones[0]==="المنصورة"&&Object.hasOwn(MANSOURA_AREA_DEFAULTS,zones[1])))||!Number.isSafeInteger(fee)||!bounded(fee,0,1000))throw Error("invalid_pricing");}
+ for(const [pair,fee]of Object.entries(v.zoneOverrides)){const zones=pair.split("|");const a=zones[0]??"",b=zones[1]??"";const areaPair=a.startsWith("area:")&&b.startsWith("area:")&&Object.hasOwn(MANSOURA_AREA_DEFAULTS,a.slice(5))&&Object.hasOwn(MANSOURA_AREA_DEFAULTS,b.slice(5));const legacy=Object.hasOwn(WASL_ZONES,a)&&(Object.hasOwn(WASL_ZONES,b)||(a==="المنصورة"&&Object.hasOwn(MANSOURA_AREA_DEFAULTS,b)));if(zones.length!==2||(!legacy&&!areaPair)||!Number.isSafeInteger(fee)||!bounded(fee,0,1000))throw Error("invalid_pricing");}
  let peakRule:PeakPricingRule|null=null;
  if(v.peakRule!==undefined && v.peakRule!==null){try{peakRule=validatePeakPricingRule(v.peakRule);}catch{throw Error("invalid_pricing");}}
  return {peakRule,baseEGP:v.baseEGP as number,perKmEGP:v.perKmEGP as number,minimumEGP:v.minimumEGP as number,roadFactor:v.roadFactor as number,roundStepEGP:v.roundStepEGP as number,mansouraLocal:{minimumEGP:local.minimumEGP as number,maximumEGP:local.maximumEGP as number},zoneOverrides:{...v.zoneOverrides as Record<string,number>}};
+}
+/** Explicitly configured neighborhood-to-neighborhood routes, without guessed defaults. */
+export function previewMansouraRoute(config:DeliveryPricingSettings,fromZone:string,toZone:string){
+ if(!Object.hasOwn(MANSOURA_AREA_DEFAULTS,fromZone)||!Object.hasOwn(MANSOURA_AREA_DEFAULTS,toZone))throw Error("unsupported_zone");
+ const pair="area:"+fromZone+"|area:"+toZone;
+ const fee=Object.hasOwn(config.zoneOverrides,pair)?config.zoneOverrides[pair]!:null;
+ return {fromZone,toZone,km:null,feeEGP:fee,estimated:false};
 }
 export function previewDeliveryQuote(config:DeliveryPricingSettings,fromZone:string,toZone:string){
  const area=Object.hasOwn(MANSOURA_AREA_DEFAULTS,toZone)?MANSOURA_AREA_DEFAULTS[toZone]:undefined;
