@@ -2062,3 +2062,18 @@ body { font-size: 16px; line-height: 1.7; letter-spacing: 0; }
 
 /* Avoid stretching short dashboard cards to match a taller neighboring column. */
 .grid.g21, .grid.g12 { align-items: start; }
+
+/* Keep wide data tables inside their cards at every viewport width. */
+.card > .bd:has(> table.tbl) {
+  max-width: 100%;
+  overflow-x: auto;
+  overscroll-behavior-x: contain;
+  -webkit-overflow-scrolling: touch;
+  border-radius: 0 0 var(--r) var(--r);
+}
+/* Long secondary values such as delivery addresses can wrap instead of widening the table. */
+.card > .bd > table.tbl td.sub {
+  white-space: normal;
+  min-width: 160px;
+  overflow-wrap: anywhere;
+}
