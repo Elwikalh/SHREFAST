@@ -3,7 +3,7 @@ import {PGlite} from "@electric-sql/pglite";
 import {PgDialect} from "drizzle-orm/pg-core";
 import {beforeAll,beforeEach,afterAll,it,expect,vi} from "vitest";
 const f=vi.hoisted(()=>({execute:vi.fn(),transaction:vi.fn()}));vi.mock("@el7bboB/db",()=>({db:f}));
-import {ensureDeliveryPricing,loadDeliveryPricing,saveDeliveryPricing,previewDeliveryQuote,parseDeliveryPricing,DEFAULT_DELIVERY_PRICING,liveDeliveryFee} from "../lib/delivery-pricing-settings";
+import {ensureDeliveryPricing,loadDeliveryPricing,saveDeliveryPricing,previewDeliveryQuote,previewMansouraRoute,parseDeliveryPricing,DEFAULT_DELIVERY_PRICING,liveDeliveryFee} from "../lib/delivery-pricing-settings";
 const db=new PGlite(),dialect=new PgDialect();
 beforeAll(async()=>{f.execute.mockImplementation(async(q: SQL)=>{const s=dialect.sqlToQuery(q);return(await db.query(s.sql,s.params)).rows;});f.transaction.mockImplementation(cb=>db.transaction(tx=>cb({execute:async(q: SQL)=>{const s=dialect.sqlToQuery(q);return(await tx.query(s.sql,s.params)).rows;}})));await ensureDeliveryPricing();});
 beforeEach(async()=>{await db.exec("DELETE FROM sharefast_delivery_pricing_history;DELETE FROM sharefast_delivery_pricing;");});afterAll(()=>db.close());
@@ -20,3 +20,13 @@ it("registers the reviewed 84 neighborhoods without inventing unsupported destin
 it("neighborhood overrides are editable but cannot be borrowed by unrelated cities",()=>{const settings=parseDeliveryPricing({...DEFAULT_DELIVERY_PRICING,zoneOverrides:{"المنصورة|ميدان مشعل":22}});expect(previewDeliveryQuote(settings,"المنصورة","ميدان مشعل")).toMatchObject({feeEGP:22,estimated:false});expect(()=>previewDeliveryQuote(settings,"المعادي","ميدان مشعل")).toThrow("unsupported_zone");expect(()=>parseDeliveryPricing({...settings,zoneOverrides:{"المعادي|ميدان مشعل":22}})).toThrow("invalid_pricing");});
 
 it("old settings keep peak disabled; valid peak affects new tariff calculations",()=>{const old={...DEFAULT_DELIVERY_PRICING};delete (old as Partial<typeof old>).peakRule;expect(parseDeliveryPricing(old).peakRule).toBeNull();const settings=parseDeliveryPricing({...old,peakRule:{enabled:true,start:"18:00",end:"22:00",percent:5}});expect(liveDeliveryFee(settings,30,new Date("2026-12-12T17:00:00Z"))).toBe(32);expect(liveDeliveryFee(settings,30,new Date("2026-12-12T12:00:00Z"))).toBe(30);expect(()=>parseDeliveryPricing({...old,peakRule:{enabled:true,start:"18:00",end:"18:00",percent:5}})).toThrow("invalid_pricing");});
+
+it("stores independent neighborhood routes without inventing unsaved prices", async()=>{
+ const settings=parseDeliveryPricing({...DEFAULT_DELIVERY_PRICING,zoneOverrides:{"area:شارع بورسعيد|area:توريل":35,"area:توريل|area:شارع بورسعيد":40}});
+ expect(previewMansouraRoute(settings,"شارع بورسعيد","توريل").feeEGP).toBe(35);
+ expect(previewMansouraRoute(settings,"توريل","شارع بورسعيد").feeEGP).toBe(40);
+ expect(previewMansouraRoute(settings,"شارع بورسعيد","ميدان مشعل").feeEGP).toBeNull();
+ await saveDeliveryPricing(settings,0,"admin1");
+ expect(previewMansouraRoute((await loadDeliveryPricing()).settings,"شارع بورسعيد","توريل").feeEGP).toBe(35);
+ expect(()=>previewMansouraRoute(settings,"شارع غير معروف","توريل")).toThrow("unsupported_zone");
+});

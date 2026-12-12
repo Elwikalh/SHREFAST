@@ -14,7 +14,9 @@ type Data = {
   settings: DeliveryPricingSettings;
   fromZone: string;
   pickupZones: string[];
-  previews: Array<{ toZone: string; feeEGP: number; estimated: boolean }>;
+  mansouraAreas: string[];
+  areaMode: boolean;
+  previews: Array<{ toZone: string; feeEGP: number | null; estimated: boolean }>;
 };
 type Field = keyof Omit<DeliveryPricingSettings, "zoneOverrides" | "mansouraLocal" | "peakRule">;
 const fields: Array<{ key: Exclude<Field, "roundStepEGP">; label: string; hint: string; unit: string; step: number; min: number; max: number }> = [
@@ -50,11 +52,12 @@ export default function DeliveryPricingPage() {
   const pickup = pickupSelection ?? pricingPlace(data?.fromZone ?? "المنصورة");
   const pickupCities = availableCities(data?.pickupZones ?? [], pickup.governorate);
   const pickupNames = locationsIn(data?.pickupZones ?? [], pickup.governorate, pickup.city);
-  const selectedPickup = data && pickupNames.includes(data.fromZone) ? data.fromZone : "";
+  const isMansouraArea = !!data && data.areaMode && data.mansouraAreas.includes(data.fromZone) && pickup.governorate === "الدقهلية" && pickup.city === "المنصورة";
+  const selectedPickup = data && (pickupNames.includes(data.fromZone) || isMansouraArea) ? data.fromZone : "";
   const destinationNames = data?.previews.map(item => item.toZone) ?? [];
   const destinationCities = availableCities(destinationNames, pickup.governorate);
   const validDestinationCity = destinationCities.includes(destinationCity) ? destinationCity : destinationCities.includes(pickup.city) ? pickup.city : "";
-  const mansouraView = selectedPickup === "المنصورة";
+  const mansouraView = selectedPickup === "المنصورة" || isMansouraArea;
   const previews = !data || !selectedPickup ? [] : mansouraView
     ? filterMansouraPricing(data.previews, query)
     : data.previews.filter(item => {
@@ -66,11 +69,11 @@ export default function DeliveryPricingPage() {
     markDirty();
     setData(current => current ? { ...current, settings: { ...current.settings, [field]: value } } : current);
   }
-  async function changePickup(zone: string) {
+  async function changePickup(zone: string, areaMode = false) {
     if (busy || dirty) return;
     setBusy(true); setError("");
     try {
-      const response = await apiFetch("/api/wasl/admin/delivery-pricing?fromZone=" + encodeURIComponent(zone), { cache: "no-store" });
+      const response = await apiFetch("/api/wasl/admin/delivery-pricing?fromZone=" + encodeURIComponent(zone) + (areaMode ? "&areas=1" : ""), { cache: "no-store" });
       const result = await response.json();
       if (!response.ok || !result.ok) throw Error("تعذر تحديث منطقة الاستلام.");
       setData(result); setSaved(false); setQuery("");
@@ -137,15 +140,16 @@ export default function DeliveryPricingPage() {
         </section>
         <section className={styles.card} aria-labelledby="zones-heading">
           <div className={styles.cardHeading}><div><div className={styles.kicker}>03 / أسعار المناطق</div><h2 id="zones-heading">معاينة وأسعار خاصة</h2><p>فعّل سعرًا ثابتًا للمنطقة لو عايز تستثنيها من الحساب التقديري.</p></div></div>
-          <p className={styles.caption}>{mansouraView ? "الأسعار المعروضة من نقطة تسعير المنصورة العامة، وليست محسوبة من عنوان كل مطعم. تشمل القائمة مناطق المنصورة ومناطق قريبة منها." : "الأسعار المعروضة من نقطة تسعير عامة، وليست محسوبة من عنوان كل مطعم."}</p>
+          <p className={styles.caption}>{mansouraView ? "اختار منطقة الاستلام، واكتب سعر التوصيل لكل منطقة تسليم. تشمل القائمة المنصورة ومناطق قريبة منها." : "الأسعار المعروضة من نقطة تسعير عامة، وليست محسوبة من عنوان كل مطعم."}</p>
           <div className={styles.controls}>
             <label className={styles.field}><span className={styles.label}>المحافظة</span><select value={pickup.governorate} disabled={dirty || busy} onChange={event => { setPickupSelection({governorate:event.target.value,city:""}); setDestinationCity(""); setQuery(""); }}><option value="">اختر المحافظة</option>{availableGovernorates(data.pickupZones).map(g => <option key={g} value={g}>{g}</option>)}</select></label>
             <label className={styles.field}><span className={styles.label}>المدينة</span><select value={pickupCities.includes(pickup.city) ? pickup.city : ""} disabled={dirty || busy || !pickup.governorate} onChange={event => { const city=event.target.value; setPickupSelection({governorate:pickup.governorate,city}); setDestinationCity(""); setQuery(""); const names=locationsIn(data.pickupZones,pickup.governorate,city); if(names.length===1) void changePickup(names[0]!); }}><option value="">اختر المدينة</option>{pickupCities.map(city => <option key={city} value={city}>{city}</option>)}</select></label>
+            {pickup.governorate === "الدقهلية" && pickup.city === "المنصورة" && <label className={styles.field}><span className={styles.label}>منطقة الاستلام</span><select value={isMansouraArea ? data.fromZone : ""} disabled={dirty || busy} onChange={event => { if(event.target.value) { setPickupSelection({governorate:"الدقهلية",city:"المنصورة"}); void changePickup(event.target.value, true); } }}><option value="">اختر منطقة الاستلام</option>{data.mansouraAreas.map(area => <option key={area} value={area}>{area}</option>)}</select></label>}
             {pickupNames.length > 1 && <label className={styles.field}><span className={styles.label}>نقطة التسعير المرجعية</span><span className={styles.selectWrap}><MapPin size={18} aria-hidden="true" /><select value={selectedPickup} disabled={dirty || busy || !pickup.city} onChange={event => { if(event.target.value) void changePickup(event.target.value); }}><option value="">اختر نقطة التسعير</option>{pickupNames.map(zone => <option key={zone} value={zone}>{zone}</option>)}</select></span></label>}
           </div>
           <p className={styles.caption}>المعروض هو المحافظات والمدن المسجلة حاليًا فقط، والقائمة ليست مكتملة. نقاط التسعير عامة وليست عناوين الاستلام التفصيلية.</p>
           {mansouraView ? <>
-            <h3>مناطق التوصيل من المنصورة</h3>
+            <h3>مناطق التوصيل {isMansouraArea ? `من ${data.fromZone}` : "من المنصورة"}</h3>
             <div className={styles.controls}><label className={styles.field}><span className={styles.label}>ابحث عن منطقة</span><span className={styles.searchWrap}><Search size={18} aria-hidden="true" /><input type="search" value={query} onChange={event => setQuery(event.target.value)} placeholder="مثلاً شارع جيهان أو سندوب" /></span></label></div>
           </> : <>
             <h3>التسليم إلى</h3>
@@ -155,14 +159,14 @@ export default function DeliveryPricingPage() {
             </div>
           </>}
           <p className={styles.caption}>{dirty ? "لديك تعديلات غير محفوظة. احفظ أولًا لتغيير نقطة التسعير. المعاينة تعرض آخر إعدادات محفوظة." : !selectedPickup ? "اختر نقطة التسعير أولًا." : !mansouraView && !validDestinationCity ? "اختر مدينة التسليم لعرض المناطق المسجلة." : `المعاينة من ${data.fromZone} · ${previews.length} منطقة`}</p>
-          {mansouraView && <p className={styles.disclaimer}>الأسعار التقديرية مأخوذة كبداية من سجل الحبوب وليست تعريفة معتمدة؛ السعر الثابت المحفوظ يظهر بجانب كل منطقة.</p>}
+          {mansouraView && <p className={styles.disclaimer}>{isMansouraArea ? "افتح الخريطة لمراجعة مسافة الطريق التقريبية ثم اكتب السعر واحفظه. المسافة لا تُجلب تلقائيًا، وأسعار المسارات دي لسه مش مربوطة بالطلبات." : "اختر منطقة الاستلام أعلاه لتحديد أسعار كل مسار. الأسعار العامة القديمة ليست أسعارًا لكل مطعم."}</p>}
           <fieldset className={styles.fieldset} disabled={busy}><legend className={styles.srOnly}>أسعار المناطق الخاصة</legend>
-            <div className={styles.tableWrap}><table className={styles.table}><thead><tr><th>منطقة التسليم</th><th>المعاينة المحفوظة</th><th>سعر ثابت</th><th>القيمة بالجنيه</th></tr></thead><tbody>
-              {previews.map(item => { const pair = data.fromZone + "|" + item.toZone; const fixed = Object.hasOwn(data.settings.zoneOverrides, pair); return <tr key={item.toZone}>
+            <div className={styles.tableWrap}><table className={styles.table}><thead><tr><th>منطقة التسليم</th><th>المعاينة المحفوظة</th><th>{isMansouraArea ? "المسافة" : "سعر ثابت"}</th><th>القيمة بالجنيه</th></tr></thead><tbody>
+              {previews.map(item => { const pair = isMansouraArea ? "area:" + data.fromZone + "|area:" + item.toZone : data.fromZone + "|" + item.toZone; const fixed = Object.hasOwn(data.settings.zoneOverrides, pair); return <tr key={item.toZone}>
                 <td data-label="منطقة التسليم"><strong>{item.toZone}</strong></td>
-                <td data-label="المعاينة المحفوظة"><span className={styles.price}>{item.feeEGP} ج</span><span className={styles.priceType}>{item.estimated ? "تقديري" : "ثابت"}</span></td>
-                <td data-label="سعر ثابت"><label className={styles.check}><input aria-label={"تفعيل سعر ثابت لـ " + item.toZone} type="checkbox" checked={fixed} onChange={event => { const checked = event.target.checked; markDirty(); setData(current => { if (!current) return current; const overrides = { ...current.settings.zoneOverrides }; if (checked) overrides[pair] = item.feeEGP; else delete overrides[pair]; return { ...current, settings: { ...current.settings, zoneOverrides: overrides } }; }); }} /><span>{fixed ? "مفعّل" : "غير مفعّل"}</span></label></td>
-                <td data-label="القيمة بالجنيه"><input className={styles.priceInput} aria-label={"السعر الثابت لـ " + item.toZone} type="number" min="0" max="1000" step="1" disabled={!fixed} value={data.settings.zoneOverrides[pair] ?? item.feeEGP} onChange={event => { markDirty(); const value = Number(event.target.value); setData(current => current ? { ...current, settings: { ...current.settings, zoneOverrides: { ...current.settings.zoneOverrides, [pair]: value } } } : current); }} /></td>
+                <td data-label="المعاينة المحفوظة">{item.feeEGP === null ? "غير محدد" : <><span className={styles.price}>{item.feeEGP} ج</span><span className={styles.priceType}>{item.estimated ? "تقديري" : "ثابت"}</span></>}</td>
+                {isMansouraArea ? <><td data-label="المسافة"><a target="_blank" rel="noopener noreferrer" href={"https://www.google.com/maps/dir/?api=1&origin=" + encodeURIComponent(data.fromZone + "، الدقهلية، مصر") + "&destination=" + encodeURIComponent(item.toZone + "، الدقهلية، مصر") + "&travelmode=driving"}>افتح الخريطة</a></td><td data-label="القيمة بالجنيه"><input className={styles.priceInput} aria-label={"السعر من " + data.fromZone + " إلى " + item.toZone} type="number" min="0" max="1000" step="1" placeholder="حدد السعر" value={data.settings.zoneOverrides[pair] ?? ""} onChange={event => { const value=event.target.value; markDirty(); setData(current => { if (!current) return current; const overrides={...current.settings.zoneOverrides}; if(value === "") delete overrides[pair]; else overrides[pair]=Number(value); return {...current,settings:{...current.settings,zoneOverrides:overrides}}; }); }} /></td></> : <><td data-label="سعر ثابت"><label className={styles.check}><input aria-label={"تفعيل سعر ثابت لـ " + item.toZone} type="checkbox" checked={fixed} onChange={event => { const checked = event.target.checked; markDirty(); setData(current => { if (!current) return current; const overrides = { ...current.settings.zoneOverrides }; if (checked) overrides[pair] = item.feeEGP ?? 0; else delete overrides[pair]; return { ...current, settings: { ...current.settings, zoneOverrides: overrides } }; }); }} /><span>{fixed ? "مفعّل" : "غير مفعّل"}</span></label></td>
+                <td data-label="القيمة بالجنيه"><input className={styles.priceInput} aria-label={"السعر الثابت لـ " + item.toZone} type="number" min="0" max="1000" step="1" disabled={!fixed} value={data.settings.zoneOverrides[pair] ?? item.feeEGP ?? ""} onChange={event => { markDirty(); const value = Number(event.target.value); setData(current => current ? { ...current, settings: { ...current.settings, zoneOverrides: { ...current.settings.zoneOverrides, [pair]: value } } } : current); }} /></td></>}
               </tr>; })}
             </tbody></table></div>
             {selectedPickup && (mansouraView || validDestinationCity) && previews.length === 0 && <p className={styles.empty}>لا توجد منطقة تطابق البحث.</p>}
