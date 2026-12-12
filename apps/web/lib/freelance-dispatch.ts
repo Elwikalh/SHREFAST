@@ -131,16 +131,18 @@ export async function freelanceOffers(user: Principal) {
   if(busy.length) return {available:true,busy:true,offers:[]};
   const root=await verifiedOwnedRoot();if(root) await ensureOwnedBranches();
   const rank=root?sql`CASE WHEN ${ownedMerchantSQL(root,sql`o.merchant_ref`)} THEN 1 ELSE 0 END`:sql`0`;
-  const offers=rows<{ref:string;merchant_name:string;merchant_zone:string;dest_zone:string;fee:number;ready_minutes:number|null;created_at:Date|string;priority:number;ready_at:Date|string|null;bridge_kind:string|null;bridge_preparation:BridgePreparation}>(
+  const offers=rows<{ref:string;merchant_name:string;merchant_zone:string;dest_zone:string;fee:number;ready_minutes:number|null;created_at:Date|string;priority:number;ready_at:Date|string|null;bridge_kind:string|null;bridge_preparation:BridgePreparation;pickup_address:string|null}>(
     await db.execute(sql`SELECT o.ref,o.merchant_name,o.merchant_zone,o.dest_zone,o.fee,o.ready_minutes,o.created_at,
-      ${rank} AS priority,pe.ready_at,bl.request_kind AS bridge_kind,bl.preparation AS bridge_preparation FROM wasl_orders o JOIN wasl_entities e ON e.ref=o.merchant_ref
+      ${rank} AS priority,pe.ready_at,bl.request_kind AS bridge_kind,bl.preparation AS bridge_preparation,
+      CASE WHEN bl.order_ref IS NOT NULL AND o.source='el7bbob' AND o.merchant_ref=${process.env.SHAREFAST_EL7BBOB_MERCHANT_REF || ""}
+        THEN NULLIF(btrim(o.from_addr),'') ELSE NULL END AS pickup_address FROM wasl_orders o JOIN wasl_entities e ON e.ref=o.merchant_ref
       LEFT JOIN sharefast_el7bbob_links bl ON bl.order_ref=o.ref AND bl.cancel_requested=false
       LEFT JOIN sharefast_preparation_events pe ON pe.order_ref=o.ref WHERE ${unassigned} AND (${consent})
       AND e.zone=${account.zone} AND e.governorate=${account.governorate} AND o.merchant_zone=e.zone
       ORDER BY priority DESC,o.created_at ASC,o.id ASC LIMIT 30`));
   return {available:true,busy:false,offers:offers.map(o=>{
     const estimate=bridgePreparationEstimate(o.bridge_kind,o.bridge_preparation);
-    return {ref:o.ref,merchantName:o.merchant_name,pickupZone:o.merchant_zone,
+    return {ref:o.ref,merchantName:o.merchant_name,pickupZone:o.merchant_zone,pickupAddress:o.pickup_address,
       destinationZone:o.dest_zone,feeEGP:o.fee,readyMinutes:o.bridge_kind === "food" ? null : o.ready_minutes ?? estimate.suppliedMinutes,
       defaultPreparationRange:estimate.defaultRange,preparationNeedsReview:estimate.needsReview,
       createdAt:new Date(o.created_at).toISOString(),restaurantPriority:o.priority===1,

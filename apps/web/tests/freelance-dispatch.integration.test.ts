@@ -35,7 +35,7 @@ beforeAll(async()=>{
   await ensureFreelanceDispatch();
 },30000);
 beforeEach(async()=>{
-  f.failClaim=false;f.authorize.mockResolvedValue(courier);delete process.env.SHAREFAST_EL7BBOB_POLICY_ENABLED;
+  f.failClaim=false;f.authorize.mockResolvedValue(courier);delete process.env.SHAREFAST_EL7BBOB_POLICY_ENABLED;delete process.env.SHAREFAST_EL7BBOB_MERCHANT_REF;
   await database.exec(`DELETE FROM sharefast_freelance_audit;DELETE FROM sharefast_freelance_claims;DELETE FROM sharefast_freelance_availability;
     DELETE FROM sharefast_freelance_merchants;DELETE FROM sharefast_preparation_events;DELETE FROM sharefast_el7bbob_links;
     DELETE FROM wasl_orders;DELETE FROM wasl_couriers;DELETE FROM wasl_platform_settings;
@@ -75,6 +75,21 @@ it("redacts customer data and uses persisted geography, not browser-supplied geo
   const result=await freelanceOffers(courier);expect(result.offers).toHaveLength(1);
   expect(result.offers[0]).toMatchObject({ref:"SX-100",pickupZone:"المنصورة",feeEGP:20,readyMinutes:15,readyAt:null});
   expect(JSON.stringify(result)).not.toMatch(/PRIVATE|order_total|customer_phone|customer_name|note|from_addr|to_addr/);
+});
+it("reveals only the linked configured restaurant pickup address before claim",async()=>{
+  process.env.SHAREFAST_EL7BBOB_MERCHANT_REF="SX-2";
+  await open();await saveDispatchSetting(principal("other-id","SX-3","merchant"),{enabled:true,expectedRevision:0});
+  await order("SX-100","SX-2");await order("SX-101","SX-3");await order("SX-102","SX-2");
+  await database.exec(`UPDATE wasl_orders SET source='el7bbob',from_addr='المنصورة، ميدان مشعل' WHERE ref='SX-100';
+    UPDATE wasl_orders SET source='el7bbob' WHERE ref='SX-101';
+    INSERT INTO sharefast_el7bbob_links(external_order_id,payload_hash,order_ref) VALUES
+    ('11111111-1111-4111-8111-111111111111','fixture','SX-100'),
+    ('22222222-2222-4222-8222-222222222222','fixture','SX-101')`);
+  const offers=(await freelanceOffers(courier)).offers;
+  expect(offers.find(o=>o.ref==='SX-100')?.pickupAddress).toBe('المنصورة، ميدان مشعل');
+  expect(offers.find(o=>o.ref==='SX-101')?.pickupAddress).toBeNull();
+  expect(offers.find(o=>o.ref==='SX-102')?.pickupAddress).toBeNull();
+  expect(JSON.stringify(offers)).not.toMatch(/PRIVATE CUSTOMER ADDRESS|PRIVATE PHONE|PRIVATE NAME|PRIVATE NOTE|PRIVATE OTHER/);
 });
 it("uses the standard range only for linked food orders, including older estimates",async()=>{
   await open(); await order(); await order("SX-101"); await order("SX-102");

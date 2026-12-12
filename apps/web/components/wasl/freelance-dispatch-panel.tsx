@@ -3,7 +3,7 @@ import { useEffect, useState, type ReactNode } from "react";
 import { apiFetch } from "@/lib/wasl-api";
 export type CourierNetworkView={online:boolean;canToggle:boolean;setOnline:(next:boolean)=>void;content:ReactNode;diagnostics?:ReactNode};
 type Setting={enabled:boolean;revision:number};
-type Offer={ref:string;merchantName:string;pickupZone:string;destinationZone:string;feeEGP:number;readyMinutes:number|null;readyAt:string|null;restaurantPriority:boolean;defaultPreparationRange?:boolean;preparationNeedsReview?:boolean};
+type Offer={ref:string;merchantName:string;pickupZone:string;pickupAddress?:string|null;destinationZone:string;feeEGP:number;readyMinutes:number|null;readyAt:string|null;restaurantPriority:boolean;defaultPreparationRange?:boolean;preparationNeedsReview?:boolean};
 function preparationMessage(o:Offer) {
  if(o.readyAt)return "المطبخ أعلن أن الطلب جاهز للاستلام";
  if(o.readyMinutes!==null)return `مدة تجهيز تقديرية: ${o.readyMinutes} دقيقة؛ ليست إعلان جاهزية${o.preparationNeedsReview?"؛ الطلب يحتاج مراجعة المطبخ":""}`;
@@ -83,7 +83,7 @@ export default function FreelanceDispatchPanel({accountId,role,renderCourier}:{a
         <button className="btn btn-p" type="button" onClick={()=>window.location.reload()}>تحديث لوحة طلباتي وفتح التفاصيل</button></div>}
       {shown.map(o=><article className="bigcard" key={o.ref} style={{borderColor:"var(--brand)"}}>
         <b>{o.merchantName} — {o.ref}</b>{o.restaurantPriority?<p>أولوية الحبوب</p>:null}
-        <p>{o.pickupZone} ← {o.destinationZone} · رسوم التوصيل على الطلب {o.feeEGP} ج.م</p>
+        <p>{o.pickupAddress || o.pickupZone} ← {o.destinationZone} · رسوم التوصيل على الطلب {o.feeEGP} ج.م</p>
         <p>{preparationMessage(o)}</p>
         <button className="btn btn-p" style={{width:"100%",minHeight:44}} type="button" disabled={working || !!pending} onClick={()=>void claim(o.ref)}>قبول هذا الطلب</button>
       </article>)}
@@ -108,7 +108,7 @@ export default function FreelanceDispatchPanel({accountId,role,renderCourier}:{a
     {role==="courier" && setting?.enabled && <div>
       {busyCourier?<p>لديك مهمة قائمة؛ لا نعرض طلبًا جديدًا فوقها.</p>:!failed && !shown.length?<p>لا توجد عروض مؤهلة في نطاقك حاليًا. التحديث كل 15 ثانية أثناء فتح التطبيق.</p>:null}
       <ol>{shown.map(o=><li key={o.ref}><b>{o.merchantName} — {o.ref}</b>{o.restaurantPriority?" · أولوية الحبوب":""}
-        <p>{o.pickupZone} ← {o.destinationZone} · رسوم التوصيل على الطلب {o.feeEGP} ج.م</p>
+        <p>{o.pickupAddress || o.pickupZone} ← {o.destinationZone} · رسوم التوصيل على الطلب {o.feeEGP} ج.م</p>
         <p>{preparationMessage(o)}</p>
         <button type="button" disabled={working || !!pending} onClick={()=>void claim(o.ref)}>قبول هذا الطلب</button>
       </li>)}</ol>
