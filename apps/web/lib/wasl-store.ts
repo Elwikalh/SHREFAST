@@ -1,6 +1,6 @@
 import crypto from "node:crypto";
 import { hashWaslPassword, verifyWaslPassword } from "./wasl-password";
-import { sql } from "drizzle-orm";
+import { sql, type SQL } from "drizzle-orm";
 import { db } from "@el7bboB/db";
 
 // Super X (wasl) delivery-platform storage.
@@ -178,7 +178,7 @@ const PRICING = { base: 15, perKm: 2.5, min: 25, roadFactor: 1.3 };
 function distKm(fromZone: string, toZone: string): number {
 	const a = WASL_ZONES[fromZone];
 	const b = WASL_ZONES[toZone];
-	if (!a || !b) return 8;
+	if (!a || !b) throw new Error("unsupported_zone");
 	if (fromZone === toZone) {
 		return (
 			Math.round(Math.max(1, (ZONE_RADIUS_KM[fromZone] || 2.5) * 0.45) * 10) /
@@ -258,22 +258,27 @@ export async function createWaslOrder(input: {
 	total?: number;
 	readyMinutes?: number;
 	source?: string;
-}): Promise<WaslOrderRow> {
+	estimatedDistanceKm?: number;
+}, execute: (statement: SQL) => Promise<unknown> = statement => db.execute(statement)): Promise<WaslOrderRow> {
 	await ensureTables();
-	const quote = quoteWaslDelivery(input.merchantZone, input.destZone);
-	// Server-side pricing guard: the offered fee must sit inside the computed range.
-	const fee = Math.min(
-		Math.max(Math.round(input.fee || quote.feeMin), quote.feeMin),
-		quote.feeMax,
-	);
+	if (!Number.isSafeInteger(input.fee) || input.fee < 0 || input.fee > 1_000_000) throw new Error("invalid_fee");
+	// An explicit restaurant offer is saved unchanged, including zero. Unknown
+	// zone names do not produce a fabricated distance or pricing range.
+	const quote = input.source === "merchant-coordinate"
+    ? (Number.isFinite(input.estimatedDistanceKm) && input.estimatedDistanceKm! >= 0
+      ? {km: input.estimatedDistanceKm!, feeMin: null, feeMax: null}
+      : null)
+    : (Object.hasOwn(WASL_ZONES, input.merchantZone) && Object.hasOwn(WASL_ZONES, input.destZone)
+      ? quoteWaslDelivery(input.merchantZone, input.destZone) : null);
+	const fee = input.fee;
 	const readyMinutes =
 		input.readyMinutes === undefined || input.readyMinutes === null
 			? null
 			: Math.min(180, Math.max(0, Math.round(input.readyMinutes)));
-	const result = await db.execute(sql`INSERT INTO wasl_orders
+	const result = await execute(sql`INSERT INTO wasl_orders
 		(ref, merchant_name, merchant_zone, from_addr, dest_zone, to_addr, fee, fee_min, fee_max, km, pay, kind, customer_phone, customer_name, note, order_total, ready_minutes, source, status, merchant_ref, company_ref)
 		VALUES ('SX-' || nextval('wasl_order_seq'), ${input.merchant}, ${input.merchantZone}, ${input.fromAddr},
-			${input.destZone}, ${input.toAddr}, ${fee}, ${quote.feeMin}, ${quote.feeMax}, ${quote.km},
+			${input.destZone}, ${input.toAddr}, ${fee}, ${quote?.feeMin ?? null}, ${quote?.feeMax ?? null}, ${quote?.km ?? null},
 			${input.pay || "كاش"}, ${input.kind || null}, ${input.customerPhone || null}, ${input.customerName || null}, ${input.note || null}, ${input.total ?? null}, ${readyMinutes}, ${input.source || "free"}, 'searching', ${input.merchantRef || null}, ${input.companyRef || null})
 		RETURNING *`);
 	const rows = rowsOf<WaslOrderRow>(result);

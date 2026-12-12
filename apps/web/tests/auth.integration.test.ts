@@ -339,6 +339,26 @@ describe("server-side isolation and atomic dispatch", () => {
 			).entities.map((x: { ref: string }) => x.ref),
 		).toEqual([b.user.ref]);
 	});
+	it("preserves the restaurant's explicit offer instead of clamping it to a suggested range", async () => {
+        const a = await account();
+        for (const fee of [0, 7, 150]) {
+          const response = await createOrder(req("orders", { ...order, fee }, a.cookie));
+          expect(response.status).toBe(201);
+          const saved = (await response.json()).order;
+          expect(saved.fee).toBe(fee);
+          const rows = await database.query<{fee:number}>("SELECT fee FROM wasl_orders WHERE ref=$1", [saved.ref]);
+          expect(rows.rows[0]?.fee).toBe(fee);
+        }
+        expect((await createOrder(req("orders", { ...order, fee: 1.5 }, a.cookie))).status).toBe(400);
+    });
+    it("does not save a fabricated eight-kilometre estimate for unknown areas", async () => {
+        const a = await account();
+        const response = await createOrder(req("orders", { ...order, destZone:"شارع غير مسجل", fee:17 }, a.cookie));
+        expect(response.status).toBe(201);
+        const saved=(await response.json()).order;
+        const result=await database.query<{fee:number;km:number|null;fee_min:number|null}>("SELECT fee,km,fee_min FROM wasl_orders WHERE ref=$1",[saved.ref]);
+        expect(result.rows[0]).toMatchObject({fee:17,km:null,fee_min:null});
+    });
 	it("assigns only active owned couriers, once, and binds delivery to its account", async () => {
 		const merchant = await account(),
 			company = await account({

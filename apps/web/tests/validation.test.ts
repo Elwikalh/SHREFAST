@@ -16,7 +16,7 @@ describe("order input", () => {
 	it("accepts valid numeric input", () => {
 		expect(waslOrderSchema.parse({ ...order, fee: "30" }).fee).toBe(30);
 	});
-	it.each([-1, NaN, Infinity, null, "", true, {}, 1000001])(
+	it.each([-1, 2.5, NaN, Infinity, null, "", true, {}, 1000001])(
 		"rejects invalid fee %s",
 		(fee) => {
 			expect(waslOrderSchema.safeParse({ ...order, fee }).success).toBe(false);

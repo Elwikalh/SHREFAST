@@ -16,3 +16,5 @@ describe("authenticated quick-request price quote", () => {
  it.each(["", "x", "x".repeat(101)])("rejects invalid destination input", async zone => { expect((await GET(new Request("https://example.test/?zone=" + zone))).status).toBe(400); expect(mocks.quote).not.toHaveBeenCalled(); });
  it("requires a real pickup address instead of using demonstration data", async () => { mocks.access.mockResolvedValue({role:"merchant",zone:"المعادي",address:""}); expect((await GET(new Request("https://example.test/?zone=Maadi"))).status).toBe(409); expect(mocks.quote).not.toHaveBeenCalled(); });
 });
+
+it("does not invent a distance for an unknown area", async () => { mocks.quote.mockImplementation(()=>{throw Error("unsupported_zone")}); const response=await GET(new Request("https://example.test/?zone="+encodeURIComponent("غير معروف"))); expect(response.status).toBe(422); expect((await response.json()).error).toBe("unsupported_zone"); });

@@ -124,6 +124,26 @@ it("checks active subscription and fails closed on malformed policy",async()=>{
   // Turning off stays possible even when a subscription expires or policy is malformed.
   expect(await saveDispatchSetting(courier,{enabled:false,expectedRevision:1})).toMatchObject({enabled:false});
 });
+it("carries a coordinate recommendation and the chosen offer through courier claim",async()=>{
+  await open();
+  const {saveMerchantPickup}=await import("../lib/merchant-pickup-location");
+  const {createMerchantDistanceQuote,createMerchantDistanceOrder}=await import("../lib/merchant-distance-orders");
+  await saveMerchantPickup("SX-2",{latitude:31.03637,longitude:31.38069});
+  const quote=await createMerchantDistanceQuote("SX-2",{latitude:31.0539,longitude:31.37787},"المشاية","PRIVATE CUSTOMER ADDRESS");
+  const created=await createMerchantDistanceOrder("SX-2",{quoteId:quote.quoteId,destinationZone:"المشاية",destinationAddress:"PRIVATE CUSTOMER ADDRESS",fee:7});
+  expect((await freelanceOffers(courier)).offers.find(o=>o.ref===created.ref)).toMatchObject({feeEGP:7});
+  await claimFreelanceOffer(courier,{orderRef:created.ref});
+  expect((await database.query("SELECT fee,status FROM wasl_orders WHERE ref=$1",[created.ref])).rows[0]).toMatchObject({fee:7,status:"accepted"});
+});
+it("offers and claims the exact amount set by the restaurant",async()=>{
+  await open();
+  const {createWaslOrder}=await import("../lib/wasl-store");
+  const created=await createWaslOrder({merchantRef:"SX-2",merchant:"الحبوب",merchantZone:"المنصورة",fromAddr:"PRIVATE PICKUP",destZone:"ميدان مشعل",toAddr:"CUSTOMER ADDRESS",fee:7,pay:"كاش"});
+  expect(created.fee).toBe(7);
+  expect((await freelanceOffers(courier)).offers.find(o=>o.ref===created.ref)).toMatchObject({feeEGP:7});
+  await claimFreelanceOffer(courier,{orderRef:created.ref});
+  expect((await database.query("SELECT fee FROM wasl_orders WHERE ref=$1",[created.ref])).rows[0]).toMatchObject({fee:7});
+});
 it("atomically assigns exactly once and preserves fee, total and payment",async()=>{
   await open();await order();
   expect(await claimFreelanceOffer(courier,{orderRef:"SX-100"})).toEqual({replayed:false,ref:"SX-100",status:"accepted"});

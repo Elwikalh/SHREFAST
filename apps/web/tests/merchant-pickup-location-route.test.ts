@@ -1,0 +1,10 @@
+import { beforeEach, expect, it, vi } from "vitest";
+const f=vi.hoisted(()=>({auth:vi.fn(),get:vi.fn(),save:vi.fn()}));
+vi.mock("@/lib/wasl-access",()=>({authorizeWasl:f.auth}));
+vi.mock("@/lib/merchant-pickup-location",()=>({getMerchantPickup:f.get,saveMerchantPickup:f.save}));
+import {GET,PUT} from "../app/api/wasl/merchant/pickup-location/route";
+const url="https://example.test/api/wasl/merchant/pickup-location";
+beforeEach(()=>{vi.clearAllMocks();f.auth.mockResolvedValue({role:"merchant",ref:"actual"});f.get.mockResolvedValue(null);f.save.mockResolvedValue({latitude:31,longitude:31});});
+it("reads only the signed-in merchant location without caching",async()=>{const r=await GET(new Request(url));expect(r.headers.get("cache-control")).toContain("no-store");expect(f.get).toHaveBeenCalledWith("actual");});
+it("uses only the session identity, rejects extra fields and invalid coordinates",async()=>{const request=(data:unknown)=>new Request(url,{method:"PUT",body:JSON.stringify(data)});expect((await PUT(request({latitude:31,longitude:31,ref:"other"}))).status).toBe(400);expect((await PUT(request({latitude:91,longitude:31}))).status).toBe(400);expect((await PUT(request({latitude:31,longitude:31}))).status).toBe(200);expect(f.save).toHaveBeenCalledWith("actual",{latitude:31,longitude:31});});
+it("denies unauthenticated or non-merchant callers",async()=>{f.auth.mockResolvedValue(Response.json({ok:false},{status:401}));expect((await GET(new Request(url))).status).toBe(401);f.auth.mockResolvedValue({role:"courier",ref:"c"});expect((await PUT(new Request(url,{method:"PUT",body:'{}'}))).status).toBe(403);expect(f.save).not.toHaveBeenCalled();});

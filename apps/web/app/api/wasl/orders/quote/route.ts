@@ -9,7 +9,12 @@ export async function GET(request: Request) {
  const zone = (new URL(request.url).searchParams.get("zone") || "").trim();
  if (zone.length < 2 || zone.length > 100) return NextResponse.json({ ok: false, error: "invalid_zone" }, { status: 400 });
  if (!access.zone || !access.address) return NextResponse.json({ ok: false, error: "pickup_required" }, { status: 409 });
- const { km, feeMin, feeMax } = quoteWaslDelivery(access.zone, zone);
+ let quote: ReturnType<typeof quoteWaslDelivery>;
+ try { quote = quoteWaslDelivery(access.zone, zone); } catch (error) {
+  if (error instanceof Error && error.message === "unsupported_zone") return NextResponse.json({ok:false,error:"unsupported_zone"},{status:422,headers:{"Cache-Control":"no-store"}});
+  return NextResponse.json({ok:false,error:"quote_unavailable"},{status:503,headers:{"Cache-Control":"no-store"}});
+ }
+ const { km, feeMin, feeMax } = quote;
  const fee = Math.max(feeMin, Math.min(feeMax, Math.round((feeMin + feeMax) / 10) * 5));
  return NextResponse.json({ ok: true, quote: { zone, km, feeMin, feeMax, fee } }, { headers: { "Cache-Control": "no-store" } });
 }
