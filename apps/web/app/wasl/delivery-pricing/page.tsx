@@ -6,6 +6,7 @@ import { AlertCircle, ArrowRight, CheckCircle2, Info, MapPin, Search, SlidersHor
 import { apiFetch } from "@/lib/wasl-api";
 import type { DeliveryPricingSettings } from "@/lib/delivery-pricing-settings";
 import styles from "./pricing.module.css";
+import { RoadPreview } from "./road-preview";
 import { pricingPlace, availableGovernorates, availableCities, locationsIn } from "@/lib/pricing-location-groups";
 import { filterMansouraPricing } from "@/lib/mansoura-pricing-view";
 
@@ -111,6 +112,7 @@ export default function DeliveryPricingPage() {
       {saved && <div className={styles.success} role="status"><CheckCircle2 size={20} aria-hidden="true" /><span>اتحفظت الإعدادات. قد تتأثر عروض أسعار الحبوب الجديدة. أعد تحميل الصفحة لتحديث المعاينة.</span></div>}
       {!data && !error && <div className={styles.loading} role="status">جارٍ تحميل إعدادات التسعير…</div>}
       {data && <>
+        <RoadPreview />
         <section className={styles.card} aria-labelledby="formula-heading">
           <div className={styles.cardHeading}><div><div className={styles.kicker}>01 / الإعدادات الأساسية</div><h2 id="formula-heading">معادلة التسعير</h2><p>تُستخدم لحساب السعر التقديري للمناطق التي ليس لها سعر ثابت.</p></div></div>
           <fieldset className={styles.fieldset} disabled={busy}><legend className={styles.srOnly}>معادلة التسعير</legend>
