@@ -1,4 +1,5 @@
 import { applyPeakPricing, validatePeakPricingRule, type PeakPricingRule } from "./peak-pricing";
+import roadDistances from "./mansoura-road-distances.json";
 import {MANSOURA_AREA_DEFAULTS} from "./mansoura-pricing-areas";
 import { sql } from "drizzle-orm";
 import { db } from "@el7bboB/db";
@@ -21,8 +22,11 @@ export function parseDeliveryPricing(value:unknown):DeliveryPricingSettings {
 export function previewMansouraRoute(config:DeliveryPricingSettings,fromZone:string,toZone:string){
  if(!Object.hasOwn(MANSOURA_AREA_DEFAULTS,fromZone)||!Object.hasOwn(MANSOURA_AREA_DEFAULTS,toZone))throw Error("unsupported_zone");
  const pair="area:"+fromZone+"|area:"+toZone;
- const fee=Object.hasOwn(config.zoneOverrides,pair)?config.zoneOverrides[pair]!:null;
- return {fromZone,toZone,km:null,feeEGP:fee,estimated:false};
+ const km = (roadDistances.km as Record<string,number>)[fromZone+"|"+toZone] ?? null;
+ const fixed=Object.hasOwn(config.zoneOverrides,pair);
+ const estimate=km===null ? null : Math.max(config.mansouraLocal.minimumEGP,Math.round((config.baseEGP+config.perKmEGP*km)/config.roundStepEGP)*config.roundStepEGP);
+ const fee=fixed?config.zoneOverrides[pair]!:estimate;
+ return {fromZone,toZone,km,feeEGP:fee,estimated:!fixed && estimate!==null};
 }
 export function previewDeliveryQuote(config:DeliveryPricingSettings,fromZone:string,toZone:string){
  const area=Object.hasOwn(MANSOURA_AREA_DEFAULTS,toZone)?MANSOURA_AREA_DEFAULTS[toZone]:undefined;

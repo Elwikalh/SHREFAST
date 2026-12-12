@@ -25,8 +25,16 @@ it("stores independent neighborhood routes without inventing unsaved prices", as
  const settings=parseDeliveryPricing({...DEFAULT_DELIVERY_PRICING,zoneOverrides:{"area:شارع بورسعيد|area:توريل":35,"area:توريل|area:شارع بورسعيد":40}});
  expect(previewMansouraRoute(settings,"شارع بورسعيد","توريل").feeEGP).toBe(35);
  expect(previewMansouraRoute(settings,"توريل","شارع بورسعيد").feeEGP).toBe(40);
- expect(previewMansouraRoute(settings,"شارع بورسعيد","ميدان مشعل").feeEGP).toBeNull();
+ expect(previewMansouraRoute(settings,"شارع بورسعيد","شارع الترعة").feeEGP).toBeNull();
  await saveDeliveryPricing(settings,0,"admin1");
  expect(previewMansouraRoute((await loadDeliveryPricing()).settings,"شارع بورسعيد","توريل").feeEGP).toBe(35);
  expect(()=>previewMansouraRoute(settings,"شارع غير معروف","توريل")).toThrow("unsupported_zone");
+});
+
+it("offers an offline road estimate only when both representative points are mapped",()=>{
+ const q=previewMansouraRoute(DEFAULT_DELIVERY_PRICING,"مساكن مشعل","شارع بورسعيد");
+ expect(q.km).toBe(1.69);expect(q.feeEGP).toBe(20);expect(q.estimated).toBe(true);
+ const manual=parseDeliveryPricing({...DEFAULT_DELIVERY_PRICING,zoneOverrides:{"area:مساكن مشعل|area:شارع بورسعيد":37}});
+ expect(previewMansouraRoute(manual,"مساكن مشعل","شارع بورسعيد")).toMatchObject({km:1.69,feeEGP:37,estimated:false});
+ expect(previewMansouraRoute(DEFAULT_DELIVERY_PRICING,"مساكن مشعل","شارع الترعة")).toMatchObject({km:null,feeEGP:null});
 });
