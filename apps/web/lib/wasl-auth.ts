@@ -72,6 +72,10 @@ export function ensureAuthTables() {
 		await db.execute(
 			sql`ALTER TABLE wasl_accounts ADD COLUMN IF NOT EXISTS consent_version TEXT`,
 		);
+		await db.execute(sql`CREATE TABLE IF NOT EXISTS wasl_courier_admin_audit (
+   id BIGSERIAL PRIMARY KEY, actor_id TEXT NOT NULL, courier_ref TEXT NOT NULL,
+   action TEXT NOT NULL, created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+  )`);
 		await db.execute(sql`CREATE TABLE IF NOT EXISTS wasl_sessions (
    token_hash TEXT PRIMARY KEY, account_id TEXT NOT NULL REFERENCES wasl_accounts(id) ON DELETE CASCADE,
    expires_at TIMESTAMPTZ NOT NULL, created_at TIMESTAMPTZ NOT NULL DEFAULT now()
@@ -136,6 +140,7 @@ export async function rateLimit(
 }
 export async function registerAccount(
 	data: z.infer<typeof registrationSchema>,
+	options: { adminActorId?: string } = {},
 ) {
 	await ensureAuthTables();
 	// Pre-account business records have no ownership proof: never claim them by phone alone.
@@ -154,7 +159,7 @@ export async function registerAccount(
 			if (data.role === "courier") {
 				const result = await tx.execute(sql`INSERT INTO wasl_courier_accounts
      (ref, name, phone, password_hash, national_id, vehicle, governorate, zone, status, address)
-     VALUES ('CRX-' || nextval('wasl_courier_acct_seq'), ${data.name}, ${data.phone}, ${passwordHash}, ${data.nationalId || null}, ${data.vehicle}, ${data.governorate}, ${data.zone}, 'active', ${data.address}) RETURNING ref`);
+     VALUES ('CRX-' || nextval('wasl_courier_acct_seq'), ${data.name}, ${data.phone}, ${passwordHash}, ${data.nationalId || null}, ${data.vehicle}, ${data.governorate}, ${data.zone}, 'pending', ${data.address}) RETURNING ref`);
 				courierRef = rows<{ ref: string }>(result)[0]!.ref;
 			} else {
 				const result = await tx.execute(sql`INSERT INTO wasl_entities
@@ -164,7 +169,9 @@ export async function registerAccount(
 			}
 			const result =
 				await tx.execute(sql`INSERT INTO wasl_accounts (id, role, entity_ref, courier_ref, name, phone, password_hash, consent_at, consent_version)
-    VALUES (${randomUUID()}, ${data.role}, ${entityRef}, ${courierRef}, ${data.name}, ${data.phone}, ${passwordHash}, now(), 'registration-v1') RETURNING *`);
+    VALUES (${randomUUID()}, ${data.role}, ${entityRef}, ${courierRef}, ${data.name}, ${data.phone}, ${passwordHash}, ${options.adminActorId ? null : new Date()}, ${options.adminActorId ? null : 'registration-v1'}) RETURNING *`);
+			if (options.adminActorId && courierRef) await tx.execute(sql`INSERT INTO wasl_courier_admin_audit(actor_id,courier_ref,action)
+    VALUES(${options.adminActorId},${courierRef},'created_pending')`);
 			return rows<Account>(result)[0]!;
 		});
 	} catch (error) {
@@ -204,6 +211,10 @@ export async function loginAccount(data: z.infer<typeof loginSchema>) {
 		// Avoid the very cheap unknown-user path. Rate limits also cover these requests.
 		if (!account) await hashWaslPassword(data.password);
 		throw new AuthError("bad_credentials", 401);
+	}
+	if (account.role === "courier") {
+		const driver = rows<{status:string}>(await db.execute(sql`SELECT status FROM wasl_courier_accounts WHERE ref=${account.courier_ref} LIMIT 1`))[0];
+		if (driver?.status !== "active") throw new AuthError("courier_not_approved", 403);
 	}
 	return account;
 }
