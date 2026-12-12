@@ -16,7 +16,7 @@ describe("checked Egyptian reference points", () => {
     expect(WASL_ZONES["سيدي بشر"]![1]).toBeLessThan(30);
   });
   it("uses the same corrected reference points in the legacy portal", () => {
-    const portal = readFileSync(new URL("../components/wasl/portal.jsx", import.meta.url), "utf8");
+    const portal = readFileSync(new URL("../components/wasl/portal (1).jsx", import.meta.url), "utf8");
     for (const name of ["المنصورة", "طلخا", "دكرنس", "محرم بك", "سيدي بشر", "العجمي", "كفر الزيات", "ديروط"]) {
       const point = WASL_ZONES[name]!;
       expect(portal).toContain(`${name.includes(" ") ? `"${name}"` : name}: [${point[0]}, ${point[1]}]`);
