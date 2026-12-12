@@ -1,5 +1,6 @@
 "use client";
 import AdminCourierManagement from "./admin-courier-management";
+import CourierDashboardLauncher from "./courier-dashboard-launcher";
 import OwnedPolicyBanner from "./owned-policy-banner";
 import DispatchQueuePanel from "./dispatch-queue-panel";
 import FreelanceDispatchPanel from "./freelance-dispatch-panel";
@@ -118,7 +119,7 @@ export default function WaslClient({ quickRequest = false }: { quickRequest?: bo
 			{user.role === "admin" && <nav className="admin-tools" aria-label="أدوات إدارة المنصة"><Link href="/wasl/delivery-pricing">إعدادات تسعيرة التوصيل</Link><Link href="/wasl/owned-restaurants">سياسة الحبوب والفروع الموثقة</Link></nav>}
 			{user.role === "merchant" && <OwnedPolicyBanner key={"policy:"+user.id} accountId={user.id} />}
 			{["admin","merchant","company"].includes(user.role) && <DispatchQueuePanel key={"queue:"+user.id} accountId={user.id} />}
-			{user.role === "courier" ? <PreparationAlerts key={"ready:"+user.id} accountId={user.id} render={alerts => <FreelanceDispatchPanel key={"dispatch:"+user.id} accountId={user.id} role="courier" renderCourier={network => <Portal principal={user} courierNetwork={{...network,diagnostics:<CourierPushStatus />,content:<>{alerts}{network.content}</>}} />} />} /> : <Portal principal={user} />}
+			{user.role === "courier" ? <PreparationAlerts key={"ready:"+user.id} accountId={user.id} render={alerts => <FreelanceDispatchPanel key={"dispatch:"+user.id} accountId={user.id} role="courier" renderCourier={network => <Portal principal={user} courierNetwork={{...network,diagnostics:<CourierPushStatus />,content:<>{alerts}{network.content}</>}} />} />} /> : user.role === "admin" ? <CourierDashboardLauncher><Portal principal={user} /></CourierDashboardLauncher> : <Portal principal={user} />}
 		</>
 	);
 }
