@@ -1,0 +1,114 @@
+diff --git a/apps/web/components/wasl/portal.jsx b/apps/web/components/wasl/portal.jsx
+index 89a49d2..c81abb5 100644
+--- a/apps/web/components/wasl/portal.jsx
++++ b/apps/web/components/wasl/portal.jsx
+@@ -1435,20 +1435,20 @@ var J0 = {
+ 		الفيصل: [30.02, 31.14],
+ 		إمبابة: [30.05, 31.19],
+ 		سموحة: [31.21, 29.94],
+-		"محرم بك": [31.24, 31.05],
+-		العجمي: [29.77, 31.22],
++		"محرم بك": [31.19135, 29.91797],
++		العجمي: [31.0959, 29.7604],
+ 		"برج العرب": [30.92, 29.61],
+-		"سيدي بشر": [31.26, 31.08],
++		"سيدي بشر": [31.26124, 29.98994],
+ 		منتزه: [31.28, 31.09],
+-		المنصورة: [30.72, 31.04],
++		المنصورة: [31.03637, 31.38069],
+ 		"ميت غمر": [30.69, 31.27],
+-		طلخا: [30.69, 31.06],
+-		دكرنس: [30.79, 31.12],
++		طلخا: [31.0539, 31.37787],
++		دكرنس: [31.08898, 31.59478],
+ 		طنطا: [30.79, 31],
+ 		"المحلة الكبرى": [30.95, 31.19],
+-		"كفر الزيات": [30.87, 31.14],
++		"كفر الزيات": [30.8248, 30.81805],
+ 		أسيوط: [27.18, 31.18],
+-		ديروط: [27.53, 31.13],
++		ديروط: [27.55642, 30.81057],
+ 		أبنوب: [27.27, 31.15],
+ 		بورسعيد: [31.26, 32.31],
+ 		بورفؤاد: [31.3, 32.33],
+diff --git a/apps/web/lib/wasl-store.ts b/apps/web/lib/wasl-store.ts
+index 343629c..85367ad 100644
+--- a/apps/web/lib/wasl-store.ts
++++ b/apps/web/lib/wasl-store.ts
+@@ -127,6 +127,7 @@ export function ensureTables(): Promise<void> {
+ }
+ 
+ // ===== Distance-based pricing (same engine as the Super X portal) =====
++// Selected corrected center points from GeoNames (CC BY 4.0); see docs/location-data.md. Other points remain unverified.
+ export const WASL_ZONES: Record<string, [number, number]> = {
+ 	المعادي: [29.96, 31.26],
+ 	"مصر الجديدة": [30.09, 31.34],
+@@ -145,20 +146,20 @@ export const WASL_ZONES: Record<string, [number, number]> = {
+ 	الفيصل: [30.02, 31.14],
+ 	إمبابة: [30.05, 31.19],
+ 	سموحة: [31.21, 29.94],
+-	"محرم بك": [31.24, 31.05],
+-	العجمي: [29.77, 31.22],
++	"محرم بك": [31.19135, 29.91797],
++	العجمي: [31.0959, 29.7604],
+ 	"برج العرب": [30.92, 29.61],
+-	"سيدي بشر": [31.26, 31.08],
++	"سيدي بشر": [31.26124, 29.98994],
+ 	منتزه: [31.28, 31.09],
+-	المنصورة: [30.72, 31.04],
++	المنصورة: [31.03637, 31.38069],
+ 	"ميت غمر": [30.69, 31.27],
+-	طلخا: [30.69, 31.06],
+-	دكرنس: [30.79, 31.12],
++	طلخا: [31.0539, 31.37787],
++	دكرنس: [31.08898, 31.59478],
+ 	طنطا: [30.79, 31.0],
+ 	"المحلة الكبرى": [30.95, 31.19],
+-	"كفر الزيات": [30.87, 31.14],
++	"كفر الزيات": [30.8248, 30.81805],
+ 	أسيوط: [27.18, 31.18],
+-	ديروط: [27.53, 31.18],
++	ديروط: [27.55642, 30.81057],
+ 	أبنوب: [27.27, 31.15],
+ 	بورسعيد: [31.26, 32.31],
+ 	بورفؤاد: [31.3, 32.33],
+diff --git a/apps/web/tests/location-points.test.ts b/apps/web/tests/location-points.test.ts
+new file mode 100644
+index 0000000..1699990
+--- /dev/null
++++ b/apps/web/tests/location-points.test.ts
+@@ -0,0 +1,25 @@
++import { readFileSync } from "node:fs";
++import { describe, expect, it } from "vitest";
++import { WASL_ZONES, quoteWaslDelivery } from "../lib/wasl-store";
++
++describe("checked Egyptian reference points", () => {
++  it("keeps Mansoura, Talkha, and Dikirnis at their approximate real locations", () => {
++    expect(WASL_ZONES["المنصورة"]).toEqual([31.03637, 31.38069]);
++    expect(WASL_ZONES["طلخا"]).toEqual([31.0539, 31.37787]);
++    expect(quoteWaslDelivery("المنصورة", "طلخا").km).toBeLessThan(4);
++    expect(quoteWaslDelivery("المنصورة", "دكرنس").km).toBeGreaterThan(10);
++  });
++  it("keeps Alexandria districts near Alexandria, not Cairo", () => {
++    expect(WASL_ZONES["العجمي"]![0]).toBeGreaterThan(31);
++    expect(WASL_ZONES["العجمي"]![1]).toBeLessThan(30);
++    expect(WASL_ZONES["محرم بك"]![1]).toBeLessThan(30);
++    expect(WASL_ZONES["سيدي بشر"]![1]).toBeLessThan(30);
++  });
++  it("uses the same corrected reference points in the legacy portal", () => {
++    const portal = readFileSync(new URL("../components/wasl/portal.jsx", import.meta.url), "utf8");
++    for (const name of ["المنصورة", "طلخا", "دكرنس", "محرم بك", "سيدي بشر", "العجمي", "كفر الزيات", "ديروط"]) {
++      const point = WASL_ZONES[name]!;
++      expect(portal).toContain(`${name.includes(" ") ? `"${name}"` : name}: [${point[0]}, ${point[1]}]`);
++    }
++  });
++});
+diff --git a/docs/location-data.md b/docs/location-data.md
+new file mode 100644
+index 0000000..9894681
+--- /dev/null
++++ b/docs/location-data.md
+@@ -0,0 +1,3 @@
++# Location data limitations
++
++The following approximate center points were checked against [GeoNames Egypt](https://download.geonames.org/export/dump/EG.zip): Mansoura (360761), Talkha, Dikirnis, Muharram Bak, Sidi Bishr, Kafr el-Zayat and Dayrut. Agami was checked against [latlong.info](https://latlong.info/egypt/alexandria/agami). GeoNames data is licensed under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/), attribution GeoNames / geonames.org. These are reference points, not street addresses or route measurements. They may produce different estimates for new requests; existing prices and stored locations are unchanged. Other points have not been verified. This is not a city/neighborhood hierarchy and does not fix legacy unknown-zone fallback or unify merchant pricing.
