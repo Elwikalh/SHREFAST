@@ -51,7 +51,7 @@ export const waslOrderSchema = z.object({
 	fromAddr: text(500),
 	destZone: text(100),
 	toAddr: text(500),
-	fee: amount,
+	fee: amount.refine(Number.isSafeInteger, "Delivery fee must use whole EGP"),
 	total: amount
 		.refine(Number.isInteger, "Order total must use whole EGP")
 		.nullish(),
